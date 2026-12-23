@@ -17,13 +17,19 @@ one there is done by hand, not by an agent.
 | files-view: Ask for a folder in our own chooser | Atoll | carried |
 | menu-sheet: Leave out what the bar has | Atoll | carried |
 | window: Shrink long labels in the selection bar | Atoll | carried |
+| view-cell: Dim files when choosing a folder | Atoll | carried |
+| window: Shorten the messages in narrow windows | Atoll | carried |
+| files-view: Rename in a sheet in narrow windows | Atoll | carried |
+| window: Swipe back from the edge | Atoll | carried |
+| window: Add recent files to the bottom bar | Atoll | carried |
 | Update German translation | Atoll | carried |
 | docs: Describe Atoll's changes | Atoll | stays here |
 
 What they change and why is in [docs/atoll-mobile.md](docs/atoll-mobile.md).
 
 `meson test` covers the selection by touch, also when files come and go under the finger, the columns of a narrow list,
-taps in the file chooser and the folder for "Move to…" (`test-files-view`, `/view/touch`) and the sheet (`test-menu-sheet`).
+taps in the file chooser, the folder for "Move to…", the swipe back and renaming (`test-files-view`, `/view/touch`)
+and the sheet (`test-menu-sheet`).
 
 ## No Priel
 

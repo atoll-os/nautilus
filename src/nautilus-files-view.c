@@ -69,6 +69,7 @@
 #include "nautilus-program-choosing.h"
 #include "nautilus-properties.h"
 #include "nautilus-recent-servers.h"
+#include "nautilus-rename-dialog.h"
 #include "nautilus-rename-file-popover.h"
 #include "nautilus-scheme.h"
 #include "nautilus-search-directory.h"
@@ -5931,8 +5932,9 @@ choose_folder (NautilusFilesView *self,
 
     if (nautilus_window_slot_get_narrow (self->slot))
     {
-        /* Without a sandbox, GTK shows its own dialog, which is wider than a
-         * phone. Ours fits. */
+        /* Files is what the portal opens to choose a file, so it doesn't use
+         * the portal itself. GTK then shows its own dialog, which is wider than
+         * a phone. Ours fits. */
         NautilusFileChooser *chooser = nautilus_file_chooser_new (NAUTILUS_MODE_OPEN_FOLDER);
 
         gtk_window_set_title (GTK_WINDOW (chooser), narrow_title);
@@ -6207,7 +6209,20 @@ real_action_rename (NautilusFilesView *view)
         {
             file = NAUTILUS_FILE (selection->data);
 
-            nautilus_files_view_rename_file_popover_new (view, file);
+            if (nautilus_window_slot_get_narrow (view->slot))
+            {
+                NautilusRenameDialog *rename_dialog =
+                    nautilus_rename_dialog_new (file, rename_file_popover_callback, view);
+
+                /* The view has to be there for the callback. */
+                g_object_set_data_full (G_OBJECT (rename_dialog), "files-view",
+                                        g_object_ref (view), g_object_unref);
+                adw_dialog_present (ADW_DIALOG (rename_dialog), GTK_WIDGET (view));
+            }
+            else
+            {
+                nautilus_files_view_rename_file_popover_new (view, file);
+            }
         }
     }
 }

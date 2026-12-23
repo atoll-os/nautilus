@@ -60,6 +60,7 @@ enum
     PROP_FILTER,
     PROP_TEMPLATES_MENU,
     PROP_LOADING,
+    PROP_CAN_GO_BACK,
     PROP_NARROW,
     PROP_SEARCH_VISIBLE,
     PROP_SEARCH_GLOBAL,
@@ -90,6 +91,7 @@ struct _NautilusWindowSlot
 
     gboolean active : 1;
     guint loading : 1;
+    gboolean can_go_back;
     gboolean narrow;
     gboolean selection_mode;
 
@@ -565,6 +567,12 @@ nautilus_window_slot_handle_activate_files (NautilusWindowSlot *self,
 }
 
 gboolean
+nautilus_window_slot_get_can_go_back (NautilusWindowSlot *self)
+{
+    return self->can_go_back;
+}
+
+gboolean
 nautilus_window_slot_get_narrow (NautilusWindowSlot *self)
 {
     return self->narrow;
@@ -847,6 +855,12 @@ nautilus_window_slot_get_property (GObject    *object,
         }
         break;
 
+        case PROP_CAN_GO_BACK:
+        {
+            g_value_set_boolean (value, self->can_go_back);
+        }
+        break;
+
         case PROP_SELECTION_MODE:
         {
             g_value_set_boolean (value, self->selection_mode);
@@ -1004,6 +1018,12 @@ update_back_forward_actions (NautilusWindowSlot *self)
     g_simple_action_set_enabled (G_SIMPLE_ACTION (action), enabled);
     action = g_action_map_lookup_action (G_ACTION_MAP (self->slot_action_group), "back-n");
     g_simple_action_set_enabled (G_SIMPLE_ACTION (action), enabled);
+
+    if (self->can_go_back != enabled)
+    {
+        self->can_go_back = enabled;
+        g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_CAN_GO_BACK]);
+    }
 
     enabled = (nautilus_window_slot_get_forward_history (self) != NULL &&
                !nautilus_window_slot_get_search_global (self));
@@ -2757,6 +2777,16 @@ nautilus_window_slot_class_init (NautilusWindowSlotClass *klass)
                               "Whether the slot is loading a new location",
                               FALSE,
                               G_PARAM_READABLE);
+
+    /**
+     * NautilusWindowSlot:can-go-back:
+     *
+     * Whether there is an earlier location in the history.
+     */
+    properties[PROP_CAN_GO_BACK] =
+        g_param_spec_boolean ("can-go-back", NULL, NULL,
+                              FALSE,
+                              G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
     /**
      * NautilusWindowSlot:narrow:

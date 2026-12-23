@@ -7261,3 +7261,23 @@ msgstr "%s (%'d)"
 
 #~ msgid "Prefere_nces"
 #~ msgstr "_Einstellungen"
+
+#. Translators: a short message on phones, after moving a file there
+#: src/nautilus-window.c
+msgid "Moved to Trash"
+msgstr "Im Papierkorb"
+
+#. Translators: a short message on phones, after moving %'d files there
+#: src/nautilus-window.c
+#, c-format
+msgid "%'d moved to Trash"
+msgid_plural "%'d moved to Trash"
+msgstr[0] "%'d im Papierkorb"
+msgstr[1] "%'d im Papierkorb"
+
+#. Translators: a short message on phones, after moving, copying or
+#. extracting files. %s is the folder where they are now.
+#: src/nautilus-window.c
+#, c-format
+msgid "Now in “%s”"
+msgstr "Jetzt in »%s«"

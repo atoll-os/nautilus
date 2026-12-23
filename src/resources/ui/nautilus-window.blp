@@ -450,6 +450,15 @@ template $NautilusWindow: Adw.ApplicationWindow {
                 window-slot: bind template.active-slot;
               }
 
+              [start]
+              Button recent_button {
+                valign: center;
+                icon-name: "document-open-recent-symbolic";
+                tooltip-text: _("Recent Files");
+                action-name: "slot.open-location";
+                action-target: "'recent:///'";
+              }
+
               [end]
               $NautilusViewControls {
                 window-slot: bind template.active-slot;

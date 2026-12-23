@@ -54,6 +54,7 @@ struct _NautilusListBasePrivate
 
     gboolean activate_on_release;
     gboolean toggle_on_release;
+    gboolean ignore_release;
     gboolean deny_background_click;
     NautilusFile *pressed_file;
 
@@ -318,6 +319,25 @@ nautilus_list_base_can_select_file (NautilusListBase *self,
 }
 
 /**
+ * nautilus_list_base_is_available:
+ * @self: a `NautilusListBase` instance
+ * @file: a file in the view
+ *
+ * Returns: whether anything can be done with @file. When an app asks for a
+ * folder, files are only there to recognize the folder.
+ */
+gboolean
+nautilus_list_base_is_available (NautilusListBase *self,
+                                 NautilusFile     *file)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    return (priv->mode != NAUTILUS_MODE_OPEN_FOLDER &&
+            priv->mode != NAUTILUS_MODE_OPEN_FOLDERS) ||
+           nautilus_file_opens_in_view (file);
+}
+
+/**
  * nautilus_list_base_get_tap_action:
  * @self: a `NautilusListBase` instance
  * @file: the file which was tapped
@@ -329,6 +349,11 @@ nautilus_list_base_get_tap_action (NautilusListBase *self,
                                    NautilusFile     *file)
 {
     NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    if (!nautilus_list_base_is_available (self, file))
+    {
+        return NAUTILUS_TAP_NONE;
+    }
 
     if (priv->selection_mode && nautilus_list_base_can_select_file (self, file))
     {
@@ -837,6 +862,8 @@ on_item_click_pressed (GtkGestureClick *gesture,
     priv->toggle_on_release = (tap_action == NAUTILUS_TAP_TOGGLE &&
                                button == GDK_BUTTON_PRIMARY &&
                                !selection_mode);
+    priv->ignore_release = (tap_action == NAUTILUS_TAP_NONE &&
+                            button == GDK_BUTTON_PRIMARY);
     priv->activate_on_release = (single_click &&
                                  tap_action == NAUTILUS_TAP_OPEN &&
                                  button == GDK_BUTTON_PRIMARY &&
@@ -845,7 +872,7 @@ on_item_click_pressed (GtkGestureClick *gesture,
 
     rubberband_set_state (self, FALSE);
 
-    if (priv->toggle_on_release)
+    if (priv->toggle_on_release || priv->ignore_release)
     {
         return;
     }
@@ -900,7 +927,12 @@ on_item_click_released (GtkGestureClick *gesture,
 
     gboolean same_file = nautilus_list_base_release_file (self, get_cell_file (cell));
 
-    if (priv->toggle_on_release)
+    if (priv->ignore_release)
+    {
+        /* GtkListBase would select this item. */
+        gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+    }
+    else if (priv->toggle_on_release)
     {
         if (same_file)
         {
@@ -1001,6 +1033,12 @@ on_item_longpress_pressed (GtkGestureLongPress *gesture,
     if (priv->narrow && can_select_many (self))
     {
         /* See on_touch_long_press() */
+        return;
+    }
+
+    if (priv->narrow && !nautilus_list_base_is_available (self, get_cell_file (cell)))
+    {
+        gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_CLAIMED);
         return;
     }
 

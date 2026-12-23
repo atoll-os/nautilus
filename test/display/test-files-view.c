@@ -8,6 +8,7 @@
 #include <test-utilities.h>
 
 #include <nautilus-application.h>
+#include <nautilus-back-swipe.h>
 #include <nautilus-enums.h>
 #include <nautilus-file.h>
 #include <nautilus-file-chooser.h>
@@ -19,8 +20,11 @@
 #include <nautilus-list-base.h>
 #include <nautilus-resources.h>
 #include <nautilus-query.h>
+#include <nautilus-rename-dialog.h>
 #include <nautilus-tag-manager.h>
+#include <nautilus-view-cell.h>
 #include <nautilus-view-info.h>
+#include <nautilus-view-item.h>
 #include <nautilus-view-model.h>
 #include <nautilus-window-slot.h>
 
@@ -1516,7 +1520,8 @@ test_touch_in_chooser (void)
         { NAUTILUS_MODE_BROWSE, NAUTILUS_TAP_OPEN, NAUTILUS_TAP_OPEN },
         { NAUTILUS_MODE_OPEN_FILE, NAUTILUS_TAP_OPEN, NAUTILUS_TAP_OPEN },
         { NAUTILUS_MODE_OPEN_FILES, NAUTILUS_TAP_TOGGLE, NAUTILUS_TAP_OPEN },
-        { NAUTILUS_MODE_OPEN_FOLDERS, NAUTILUS_TAP_OPEN, NAUTILUS_TAP_OPEN },
+        { NAUTILUS_MODE_OPEN_FOLDER, NAUTILUS_TAP_NONE, NAUTILUS_TAP_OPEN },
+        { NAUTILUS_MODE_OPEN_FOLDERS, NAUTILUS_TAP_NONE, NAUTILUS_TAP_OPEN },
         { NAUTILUS_MODE_SAVE_FILE, NAUTILUS_TAP_SELECT, NAUTILUS_TAP_OPEN },
     };
 
@@ -1658,6 +1663,225 @@ test_move_to_in_narrow_window (void)
     clear_files (files);
 }
 
+static GtkWidget *
+find_cell (GtkWidget  *widget,
+           const char *name)
+{
+    if (NAUTILUS_IS_VIEW_CELL (widget))
+    {
+        g_autoptr (NautilusViewItem) item = nautilus_view_cell_get_item (NAUTILUS_VIEW_CELL (widget));
+
+        return item != NULL &&
+               g_str_equal (nautilus_file_get_name (nautilus_view_item_get_file (item)), name) ?
+               widget : NULL;
+    }
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        GtkWidget *found = find_cell (child, name);
+
+        if (found != NULL)
+        {
+            return found;
+        }
+    }
+
+    return NULL;
+}
+
+/* When choosing a folder, files are dimmed. They are not when choosing files. */
+static void
+test_unavailable_files (void)
+{
+    const NautilusMode modes[] = { NAUTILUS_MODE_OPEN_FOLDER, NAUTILUS_MODE_OPEN_FILE };
+    g_autoptr (GFile) location = g_file_new_for_path (test_get_tmp_dir ());
+    g_autoptr (GFile) folder = g_file_get_child (location, "a_folder");
+    g_autoptr (GFile) file = g_file_get_child (location, "a_file");
+
+    g_assert_true (g_file_make_directory (folder, NULL, NULL));
+    g_assert_true (g_file_replace_contents (file, "a", 1, NULL, FALSE, G_FILE_CREATE_NONE, NULL, NULL, NULL));
+
+    for (guint i = 0; i < G_N_ELEMENTS (modes); i++)
+    {
+        g_autoptr (NautilusWindowSlot) slot = NULL;
+        g_autoptr (NautilusFilesView) files_view = create_view_with_slot (modes[i], NAUTILUS_VIEW_GRID_ID, &slot);
+        GtkWindow *window = GTK_WINDOW (gtk_window_new ());
+
+        gtk_window_set_default_size (window, 360, 600);
+        gtk_window_set_child (window, GTK_WIDGET (slot));
+        gtk_window_present (window);
+        nautilus_files_view_set_location (files_view, location);
+        ITER_CONTEXT_WHILE (find_cell (GTK_WIDGET (files_view), "a_file") == NULL ||
+                            find_cell (GTK_WIDGET (files_view), "a_folder") == NULL);
+
+        g_assert_false (gtk_widget_has_css_class (find_cell (GTK_WIDGET (files_view), "a_folder"), "unavailable"));
+        g_assert_true (gtk_widget_has_css_class (find_cell (GTK_WIDGET (files_view), "a_file"), "unavailable") ==
+                       (modes[i] == NAUTILUS_MODE_OPEN_FOLDER));
+
+        gtk_window_destroy (window);
+    }
+
+    test_clear_tmp_dir ();
+}
+
+static void
+open_location (NautilusWindowSlot *slot,
+               GFile              *location)
+{
+    nautilus_window_slot_open_location_full (slot, location, NULL);
+    ITER_CONTEXT_WHILE (nautilus_window_slot_get_location (slot) == NULL ||
+                        !g_file_equal (nautilus_window_slot_get_location (slot), location) ||
+                        nautilus_window_slot_get_allow_stop (slot));
+}
+
+static void
+test_back_swipe (void)
+{
+    g_autoptr (GFile) first = g_file_new_for_path (test_get_tmp_dir ());
+    g_autoptr (GFile) second = g_file_get_child (first, "a_folder");
+    NautilusWindowSlot *slot = nautilus_window_slot_new (NAUTILUS_MODE_BROWSE);
+    AdwOverlaySplitView *split_view = ADW_OVERLAY_SPLIT_VIEW (adw_overlay_split_view_new ());
+    GtkWindow *window = GTK_WINDOW (gtk_window_new ());
+
+    g_assert_true (g_file_make_directory (second, NULL, NULL));
+    adw_overlay_split_view_set_content (split_view, GTK_WIDGET (slot));
+
+    NautilusBackSwipe *swipe = nautilus_back_swipe_new (split_view);
+
+    nautilus_back_swipe_set_slot (swipe, slot);
+    gtk_window_set_default_size (window, 360, 600);
+    gtk_window_set_child (window, GTK_WIDGET (split_view));
+    gtk_window_present (window);
+
+    /* Only in a narrow window */
+    open_location (slot, first);
+    adw_overlay_split_view_set_show_sidebar (split_view, FALSE);
+    g_assert_false (nautilus_back_swipe_begin (swipe, 5));
+    nautilus_window_slot_set_narrow (slot, TRUE);
+
+    /* Without a way back, the sidebar opens */
+    g_assert_true (nautilus_back_swipe_begin (swipe, 5));
+    g_assert_true (nautilus_back_swipe_update (swipe, 12, 0));
+    g_assert_false (adw_overlay_split_view_get_show_sidebar (split_view));
+    g_assert_true (nautilus_back_swipe_update (swipe, 40, 0));
+    g_assert_true (adw_overlay_split_view_get_show_sidebar (split_view));
+    nautilus_back_swipe_end (swipe);
+    adw_overlay_split_view_set_show_sidebar (split_view, FALSE);
+
+    /* Unless there is a selection to leave, for which the back button is disabled */
+    g_object_set (slot, "selection-mode", TRUE, NULL);
+    g_assert_true (nautilus_back_swipe_begin (swipe, 5));
+    g_assert_true (nautilus_back_swipe_update (swipe, 120, 0));
+    nautilus_back_swipe_end (swipe);
+    g_assert_false (nautilus_window_slot_get_selection_mode (slot));
+    g_assert_false (adw_overlay_split_view_get_show_sidebar (split_view));
+
+    open_location (slot, second);
+
+    /* Not from the middle */
+    g_assert_false (nautilus_back_swipe_begin (swipe, 60));
+
+    /* Scrolling */
+    g_assert_true (nautilus_back_swipe_begin (swipe, 5));
+    g_assert_false (nautilus_back_swipe_update (swipe, 10, 40));
+    nautilus_back_swipe_end (swipe);
+
+    /* Too short, and returned */
+    g_assert_true (nautilus_back_swipe_begin (swipe, 5));
+    g_assert_true (nautilus_back_swipe_update (swipe, 40, 5));
+    nautilus_back_swipe_end (swipe);
+    g_assert_true (nautilus_back_swipe_begin (swipe, 5));
+    g_assert_true (nautilus_back_swipe_update (swipe, 200, 5));
+    g_assert_true (nautilus_back_swipe_update (swipe, 20, 5));
+    nautilus_back_swipe_end (swipe);
+    for (guint i = 0; i < 20; i++)
+    {
+        g_main_context_iteration (NULL, FALSE);
+    }
+    g_assert_true (g_file_equal (nautilus_window_slot_get_location (slot), second));
+    g_assert_true (nautilus_window_slot_get_can_go_back (slot));
+
+    /* Far enough */
+    g_assert_true (nautilus_back_swipe_begin (swipe, 5));
+    g_assert_true (nautilus_back_swipe_update (swipe, 120, 30));
+    nautilus_back_swipe_end (swipe);
+    ITER_CONTEXT_WHILE (!g_file_equal (nautilus_window_slot_get_location (slot), first));
+    g_assert_false (adw_overlay_split_view_get_show_sidebar (split_view));
+
+    /* From the other side for languages written from right to left */
+    open_location (slot, second);
+    gtk_widget_set_direction (GTK_WIDGET (swipe), GTK_TEXT_DIR_RTL);
+    g_assert_false (nautilus_back_swipe_begin (swipe, 5));
+    g_assert_true (nautilus_back_swipe_begin (swipe, gtk_widget_get_width (GTK_WIDGET (swipe)) - 5));
+    g_assert_false (nautilus_back_swipe_update (swipe, 120, 0));
+    g_assert_true (nautilus_back_swipe_update (swipe, -120, 0));
+    nautilus_back_swipe_end (swipe);
+    ITER_CONTEXT_WHILE (!g_file_equal (nautilus_window_slot_get_location (slot), first));
+
+    gtk_window_destroy (window);
+    test_clear_tmp_dir ();
+}
+
+static GtkWidget *
+find_editable (GtkWidget *widget)
+{
+    if (ADW_IS_ENTRY_ROW (widget))
+    {
+        return widget;
+    }
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        GtkWidget *found = find_editable (child);
+
+        if (found != NULL)
+        {
+            return found;
+        }
+    }
+
+    return NULL;
+}
+
+static void
+test_rename_in_narrow_window (void)
+{
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    NautilusFile *files[10];
+    g_autoptr (NautilusFilesView) files_view = create_narrow_view (NAUTILUS_VIEW_GRID_ID, &slot, files);
+    GtkSelectionModel *model = GTK_SELECTION_MODEL (nautilus_files_view_get_private_model (files_view));
+    g_autoptr (GFile) old_location = nautilus_file_get_location (files[3]);
+    g_autoptr (GFile) new_location = g_file_new_build_filename (test_get_tmp_dir (), "new_name.txt", NULL);
+    AdwWindow *window = ADW_WINDOW (adw_window_new ());
+
+    gtk_window_set_default_size (GTK_WINDOW (window), 360, 600);
+    adw_window_set_content (window, GTK_WIDGET (slot));
+    gtk_window_present (GTK_WINDOW (window));
+
+    gtk_selection_model_select_item (model, 3, TRUE);
+    gtk_widget_activate_action (GTK_WIDGET (files_view), "view.rename", NULL);
+
+    AdwDialog *dialog = adw_window_get_visible_dialog (window);
+    g_assert_true (NAUTILUS_IS_RENAME_DIALOG (dialog));
+    g_object_add_weak_pointer (G_OBJECT (dialog), (gpointer *) &dialog);
+
+    GtkWidget *entry = find_editable (GTK_WIDGET (dialog));
+    g_assert_cmpstr (gtk_editable_get_text (GTK_EDITABLE (entry)), ==, "touch_test_3");
+
+    gtk_editable_set_text (GTK_EDITABLE (entry), "new_name.txt");
+    g_signal_emit_by_name (entry, "entry-activated");
+    ITER_CONTEXT_WHILE (!g_file_query_exists (new_location, NULL));
+    g_assert_false (g_file_query_exists (old_location, NULL));
+    ITER_CONTEXT_WHILE (dialog != NULL);
+
+    gtk_window_destroy (GTK_WINDOW (window));
+    clear_files (files);
+}
+
 static GtkColumnView *
 find_column_view (GtkWidget *widget)
 {
@@ -1789,6 +2013,12 @@ main (int   argc,
                      test_tap_answers_app);
     g_test_add_func ("/view/touch/move_to",
                      test_move_to_in_narrow_window);
+    g_test_add_func ("/view/touch/unavailable_files",
+                     test_unavailable_files);
+    g_test_add_func ("/view/touch/back_swipe",
+                     test_back_swipe);
+    g_test_add_func ("/view/touch/rename",
+                     test_rename_in_narrow_window);
     g_test_add_func ("/view/touch/narrow_columns",
                      test_narrow_columns);
     g_test_add_func ("/view/actions/extract",
