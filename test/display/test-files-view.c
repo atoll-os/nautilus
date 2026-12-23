@@ -1547,6 +1547,22 @@ test_narrow_columns (void)
     clear_files (files);
 }
 
+/* Closing a tab or a window while the slot still looks for the mount of its
+ * location. */
+static void
+test_close_early (void)
+{
+    for (guint i = 0; i < 100; i++)
+    {
+        g_autoptr (NautilusWindowSlot) slot = NULL;
+        g_autoptr (NautilusFilesView) files_view = create_view_with_slot (NAUTILUS_MODE_BROWSE,
+                                                                          NAUTILUS_VIEW_GRID_ID,
+                                                                          &slot);
+    }
+
+    ITER_CONTEXT_WHILE (g_main_context_pending (NULL));
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -1570,6 +1586,8 @@ main (int   argc,
 
     g_autoptr (NautilusApplication) app = nautilus_application_new ();
 
+    g_test_add_func ("/view/close_early",
+                     test_close_early);
     g_test_add_func ("/view/load_dir",
                      test_load_dir);
     g_test_add_func ("/view/add_files",
