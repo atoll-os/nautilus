@@ -220,6 +220,8 @@ libnautilus_sources = [
   'nautilus-query-editor.h',
   'nautilus-recent-servers.c',
   'nautilus-recent-servers.h',
+  'nautilus-rename-dialog.c',
+  'nautilus-rename-dialog.h',
   'nautilus-rename-file-popover.c',
   'nautilus-rename-file-popover.h',
   'nautilus-scheme.c',

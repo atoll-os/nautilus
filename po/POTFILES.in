@@ -62,6 +62,7 @@ src/nautilus-progress-info-widget.c
 src/nautilus-progress-persistence-handler.c
 src/nautilus-properties.c
 src/nautilus-query-editor.c
+src/nautilus-rename-dialog.c
 src/nautilus-rename-file-popover.c
 src/nautilus-search-directory-file.c
 src/nautilus-search-engine.c
@@ -105,6 +106,7 @@ src/resources/ui/nautilus-progress-indicator.blp
 src/resources/ui/nautilus-progress-info-widget.blp
 src/resources/ui/nautilus-properties-widget.blp
 src/resources/ui/nautilus-properties-window.blp
+src/resources/ui/nautilus-rename-dialog.blp
 src/resources/ui/nautilus-rename-file-popover.blp
 src/resources/ui/nautilus-search-popover.blp
 src/resources/ui/nautilus-search-types-dialog.blp

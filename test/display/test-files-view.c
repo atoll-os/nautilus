@@ -19,6 +19,7 @@
 #include <nautilus-list-base.h>
 #include <nautilus-resources.h>
 #include <nautilus-query.h>
+#include <nautilus-rename-dialog.h>
 #include <nautilus-tag-manager.h>
 #include <nautilus-view-cell.h>
 #include <nautilus-view-info.h>
@@ -1724,6 +1725,64 @@ test_unavailable_files (void)
     test_clear_tmp_dir ();
 }
 
+static GtkWidget *
+find_editable (GtkWidget *widget)
+{
+    if (ADW_IS_ENTRY_ROW (widget))
+    {
+        return widget;
+    }
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        GtkWidget *found = find_editable (child);
+
+        if (found != NULL)
+        {
+            return found;
+        }
+    }
+
+    return NULL;
+}
+
+static void
+test_rename_in_narrow_window (void)
+{
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    NautilusFile *files[10];
+    g_autoptr (NautilusFilesView) files_view = create_narrow_view (NAUTILUS_VIEW_GRID_ID, &slot, files);
+    GtkSelectionModel *model = GTK_SELECTION_MODEL (nautilus_files_view_get_private_model (files_view));
+    g_autoptr (GFile) old_location = nautilus_file_get_location (files[3]);
+    g_autoptr (GFile) new_location = g_file_new_build_filename (test_get_tmp_dir (), "new_name.txt", NULL);
+    AdwWindow *window = ADW_WINDOW (adw_window_new ());
+
+    gtk_window_set_default_size (GTK_WINDOW (window), 360, 600);
+    adw_window_set_content (window, GTK_WIDGET (slot));
+    gtk_window_present (GTK_WINDOW (window));
+
+    gtk_selection_model_select_item (model, 3, TRUE);
+    gtk_widget_activate_action (GTK_WIDGET (files_view), "view.rename", NULL);
+
+    AdwDialog *dialog = adw_window_get_visible_dialog (window);
+    g_assert_true (NAUTILUS_IS_RENAME_DIALOG (dialog));
+    g_object_add_weak_pointer (G_OBJECT (dialog), (gpointer *) &dialog);
+
+    GtkWidget *entry = find_editable (GTK_WIDGET (dialog));
+    g_assert_cmpstr (gtk_editable_get_text (GTK_EDITABLE (entry)), ==, "touch_test_3");
+
+    gtk_editable_set_text (GTK_EDITABLE (entry), "new_name.txt");
+    g_signal_emit_by_name (entry, "entry-activated");
+    ITER_CONTEXT_WHILE (!g_file_query_exists (new_location, NULL));
+    g_assert_false (g_file_query_exists (old_location, NULL));
+    ITER_CONTEXT_WHILE (dialog != NULL);
+
+    gtk_window_destroy (GTK_WINDOW (window));
+    clear_files (files);
+}
+
 static GtkColumnView *
 find_column_view (GtkWidget *widget)
 {
@@ -1857,6 +1916,8 @@ main (int   argc,
                      test_move_to_in_narrow_window);
     g_test_add_func ("/view/touch/unavailable_files",
                      test_unavailable_files);
+    g_test_add_func ("/view/touch/rename",
+                     test_rename_in_narrow_window);
     g_test_add_func ("/view/touch/narrow_columns",
                      test_narrow_columns);
     g_test_add_func ("/view/actions/extract",
