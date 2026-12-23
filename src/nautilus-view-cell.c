@@ -235,3 +235,24 @@ nautilus_view_cell_get_item (NautilusViewCell *self)
     /* Return full reference for consistency with gtk_tree_list_row_get_item() */
     return priv->item != NULL ? g_object_ref (priv->item) : NULL;
 }
+
+/**
+ * nautilus_view_cell_shows_check:
+ * @self: a `NautilusViewCell` instance
+ * @selection_mode: whether the view is in selection mode
+ * @item: (nullable): the item in the cell
+ *
+ * For a binding in the templates of the cells.
+ *
+ * Returns: whether to show a check mark
+ */
+gboolean
+nautilus_view_cell_shows_check (NautilusViewCell *self,
+                                gboolean          selection_mode,
+                                NautilusViewItem *item)
+{
+    NautilusListBase *view = nautilus_view_cell_get_view (self);
+
+    return selection_mode && item != NULL &&
+           nautilus_list_base_can_select_file (view, nautilus_view_item_get_file (item));
+}

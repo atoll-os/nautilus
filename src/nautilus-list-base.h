@@ -51,6 +51,13 @@ struct _NautilusListBaseClass
                                        NautilusDirectory *directory);
 };
 
+typedef enum
+{
+    NAUTILUS_TAP_OPEN,
+    NAUTILUS_TAP_SELECT,
+    NAUTILUS_TAP_TOGGLE,
+} NautilusTapAction;
+
 void nautilus_list_base_disable_dnd (NautilusListBase *self);
 gboolean nautilus_list_base_drag_select_begin (NautilusListBase *self,
                                                NautilusFile     *file);
@@ -59,10 +66,16 @@ void nautilus_list_base_drag_select_update (NautilusListBase *self,
                                             guint             position);
 gboolean nautilus_list_base_get_narrow (NautilusListBase *self);
 gboolean nautilus_list_base_get_selection_mode (NautilusListBase *self);
+gboolean nautilus_list_base_can_select_file (NautilusListBase *self,
+                                             NautilusFile     *file);
+NautilusTapAction nautilus_list_base_get_tap_action (NautilusListBase *self,
+                                                     NautilusFile     *file);
 void nautilus_list_base_press_file (NautilusListBase *self,
                                     NautilusFile     *file);
 gboolean nautilus_list_base_release_file (NautilusListBase *self,
                                           NautilusFile     *file);
+void nautilus_list_base_set_mode (NautilusListBase *self,
+                                  NautilusMode      mode);
 void nautilus_list_base_set_narrow (NautilusListBase *self,
                                     gboolean          narrow);
 void nautilus_list_base_set_selection_mode (NautilusListBase *self,

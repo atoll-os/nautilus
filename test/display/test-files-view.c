@@ -10,6 +10,7 @@
 #include <nautilus-application.h>
 #include <nautilus-enums.h>
 #include <nautilus-file.h>
+#include <nautilus-file-chooser.h>
 #include <nautilus-file-operations.h>
 #include <nautilus-file-undo-manager.h>
 #include <nautilus-file-utilities.h>
@@ -1291,7 +1292,7 @@ create_narrow_view (uint                 view_id,
 
     GListModel *model = G_LIST_MODEL (nautilus_files_view_get_private_model (files_view));
 
-    g_assert_cmpuint (g_list_model_get_n_items (model), ==, 10);
+    g_assert_cmpuint (g_list_model_get_n_items (model), >=, 10);
     gtk_selection_model_unselect_all (GTK_SELECTION_MODEL (model));
 
     return files_view;
@@ -1491,6 +1492,117 @@ test_selection_mode_ends (void)
     clear_files (files);
 }
 
+/* What an app asks for decides what touch does in its file chooser. */
+static void
+test_touch_in_chooser (void)
+{
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    NautilusFile *files[10];
+    g_autoptr (GFile) folder = g_file_new_build_filename (test_get_tmp_dir (), "a_folder", NULL);
+    g_autoptr (NautilusFile) folder_file = nautilus_file_get (folder);
+
+    g_assert_true (g_file_make_directory (folder, NULL, NULL));
+
+    /* The folder is at position 0, the files are behind it. */
+    g_autoptr (NautilusFilesView) files_view = create_narrow_view (NAUTILUS_VIEW_GRID_ID, &slot, files);
+    NautilusListBase *list_base = nautilus_files_view_get_private_list_base (files_view);
+    const struct
+    {
+        NautilusMode mode;
+        NautilusTapAction file;
+        NautilusTapAction folder;
+    } taps[] =
+    {
+        { NAUTILUS_MODE_BROWSE, NAUTILUS_TAP_OPEN, NAUTILUS_TAP_OPEN },
+        { NAUTILUS_MODE_OPEN_FILE, NAUTILUS_TAP_OPEN, NAUTILUS_TAP_OPEN },
+        { NAUTILUS_MODE_OPEN_FILES, NAUTILUS_TAP_TOGGLE, NAUTILUS_TAP_OPEN },
+        { NAUTILUS_MODE_OPEN_FOLDERS, NAUTILUS_TAP_OPEN, NAUTILUS_TAP_OPEN },
+        { NAUTILUS_MODE_SAVE_FILE, NAUTILUS_TAP_SELECT, NAUTILUS_TAP_OPEN },
+    };
+
+    for (guint i = 0; i < G_N_ELEMENTS (taps); i++)
+    {
+        nautilus_list_base_set_mode (list_base, taps[i].mode);
+        g_assert_cmpint (nautilus_list_base_get_tap_action (list_base, files[0]), ==, taps[i].file);
+        g_assert_cmpint (nautilus_list_base_get_tap_action (list_base, folder_file), ==, taps[i].folder);
+    }
+
+    /* Several files: folders still open, and no range has one */
+    nautilus_list_base_set_mode (list_base, NAUTILUS_MODE_OPEN_FILES);
+    g_assert_false (nautilus_list_base_drag_select_begin (list_base, folder_file));
+    g_assert_true (nautilus_list_base_drag_select_begin (list_base, files[1]));
+    nautilus_list_base_drag_select_update (list_base, 0);
+    nautilus_list_base_drag_select_end (list_base);
+    assert_selection (files_view, ".xx........");
+    g_assert_cmpint (nautilus_list_base_get_tap_action (list_base, folder_file), ==, NAUTILUS_TAP_OPEN);
+    nautilus_window_slot_cancel_selection_mode (slot);
+
+    /* Several folders: a long press selects, as a tap has to open */
+    nautilus_list_base_set_mode (list_base, NAUTILUS_MODE_OPEN_FOLDERS);
+    g_assert_false (nautilus_list_base_drag_select_begin (list_base, files[1]));
+    g_assert_true (nautilus_list_base_drag_select_begin (list_base, folder_file));
+    nautilus_list_base_drag_select_end (list_base);
+    assert_selection (files_view, "x..........");
+    g_assert_cmpint (nautilus_list_base_get_tap_action (list_base, folder_file), ==, NAUTILUS_TAP_TOGGLE);
+
+    clear_files (files);
+}
+
+static GtkWidget *
+find_widget (GtkWidget *widget,
+             GType      type)
+{
+    if (G_TYPE_CHECK_INSTANCE_TYPE (widget, type))
+    {
+        return widget;
+    }
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        GtkWidget *found = find_widget (child, type);
+
+        if (found != NULL)
+        {
+            return found;
+        }
+    }
+
+    return NULL;
+}
+
+static void
+on_accepted (NautilusFileChooser  *chooser,
+             GList                *locations,
+             GtkFileFilter        *filter,
+             GFile               **accepted)
+{
+    g_assert_cmpuint (g_list_length (locations), ==, 1);
+    g_set_object (accepted, G_FILE (locations->data));
+}
+
+/* A tap opens a file before anything knows that it is selected. */
+static void
+test_tap_answers_app (void)
+{
+    g_autoptr (GFile) location = g_file_new_build_filename (test_get_tmp_dir (), "a_file", NULL);
+    g_autoptr (GFileOutputStream) out = g_file_create (location, G_FILE_CREATE_NONE, NULL, NULL);
+    g_autoptr (NautilusFile) file = nautilus_file_get (location);
+    g_autoptr (GFile) accepted = NULL;
+    NautilusFileChooser *chooser = nautilus_file_chooser_new (NAUTILUS_MODE_OPEN_FILE);
+    GtkWidget *slot = find_widget (GTK_WIDGET (chooser), NAUTILUS_TYPE_WINDOW_SLOT);
+
+    g_signal_connect (chooser, "accepted", G_CALLBACK (on_accepted), &accepted);
+    g_signal_emit_by_name (slot, "activate-files", &(GList){ .data = file });
+
+    g_assert_nonnull (accepted);
+    g_assert_true (g_file_equal (accepted, location));
+
+    gtk_window_destroy (GTK_WINDOW (chooser));
+    test_clear_tmp_dir ();
+}
+
 static GtkColumnView *
 find_column_view (GtkWidget *widget)
 {
@@ -1616,6 +1728,10 @@ main (int   argc,
                      test_touch_changing_files);
     g_test_add_func ("/view/touch/selection_mode_ends",
                      test_selection_mode_ends);
+    g_test_add_func ("/view/touch/chooser",
+                     test_touch_in_chooser);
+    g_test_add_func ("/view/touch/tap_answers_app",
+                     test_tap_answers_app);
     g_test_add_func ("/view/touch/narrow_columns",
                      test_narrow_columns);
     g_test_add_func ("/view/actions/extract",

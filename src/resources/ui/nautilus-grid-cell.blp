@@ -20,7 +20,7 @@ template $NautilusGridCell: $NautilusViewCell {
   }
 
   CheckButton selection_check {
-    visible: bind template.view as <$NautilusListBase>.selection-mode;
+    visible: bind $nautilus_view_cell_shows_check(template.view as <$NautilusListBase>.selection-mode, template.item) as <bool>;
     active: bind template.selected;
     can-target: false;
     can-focus: false;

@@ -499,6 +499,7 @@ nautilus_name_cell_class_init (NautilusNameCellClass *klass)
 
     gtk_widget_class_set_layout_manager_type (widget_class, GTK_TYPE_BIN_LAYOUT);
     gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/nautilus/ui/nautilus-name-cell.ui");
+    gtk_widget_class_bind_template_callback (widget_class, nautilus_view_cell_shows_check);
 
     /* Needs to add the direct child of the template widget to dispose it since
      * a plain GtkWidget doesn't dispose it's child automatically. */

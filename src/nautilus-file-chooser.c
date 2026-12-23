@@ -420,10 +420,55 @@ static void
 on_slot_activate_files (NautilusFileChooser *self,
                         GList               *files)
 {
-    if (gtk_widget_get_sensitive (self->accept_button) &&
-        mode_can_accept_files (self->mode, files))
+    if (!mode_can_accept_files (self->mode, files))
+    {
+        return;
+    }
+
+    if (self->mode != NAUTILUS_MODE_SAVE_FILE)
+    {
+        /* With a single click, the slot doesn't know yet that these files are
+         * selected. So take them from here and don't use the button. */
+        g_autolist (GFile) file_locations = g_list_copy_deep (files,
+                                                              (GCopyFunc) get_file_chooser_activation_location,
+                                                              NULL);
+
+        emit_accepted (self, file_locations);
+    }
+    else if (gtk_widget_get_sensitive (self->accept_button))
     {
         gtk_widget_activate (self->accept_button);
+    }
+}
+
+static void
+update_accept_button (NautilusFileChooser *self)
+{
+    gboolean narrow = nautilus_window_slot_get_narrow (self->slot);
+    NautilusFileList *selection = nautilus_window_slot_get_selection (self->slot);
+    guint count = g_list_length (selection);
+
+    /* When the app wants one file, a tap on it is all it takes. */
+    gtk_widget_set_visible (self->accept_button,
+                            !narrow || self->mode != NAUTILUS_MODE_OPEN_FILE ||
+                            mode_can_accept_files (self->mode, selection));
+
+    if (self->mode != NAUTILUS_MODE_OPEN_FILES && self->mode != NAUTILUS_MODE_OPEN_FOLDERS)
+    {
+        return;
+    }
+
+    if (narrow && count > 0 && mode_can_accept_files (self->mode, selection))
+    {
+        /* Translators: %s is what the button does, such as "Open", and %'d the
+         * number of selected files. */
+        g_autofree char *label = g_strdup_printf (_("%s (%'d)"), self->accept_label, count);
+
+        gtk_button_set_label (GTK_BUTTON (self->accept_button), label);
+    }
+    else
+    {
+        gtk_button_set_label (GTK_BUTTON (self->accept_button), self->accept_label);
     }
 }
 
@@ -770,6 +815,14 @@ nautilus_file_chooser_constructed (GObject *object)
     g_signal_connect_swapped (self->slot, "activate-files",
                               G_CALLBACK (on_slot_activate_files), self);
 
+    g_object_bind_property (self->split_view, "collapsed",
+                            self->slot, "narrow",
+                            G_BINDING_SYNC_CREATE);
+    g_signal_connect_swapped (self->slot, "notify::narrow",
+                              G_CALLBACK (update_accept_button), self);
+    g_signal_connect_swapped (self->slot, "notify::selection",
+                              G_CALLBACK (update_accept_button), self);
+
     g_autoptr (NautilusViewItemFilter) filter = nautilus_view_item_filter_new ();
 
     g_object_bind_property (self->filters_dropdown, "selected-item",
@@ -974,6 +1027,7 @@ nautilus_file_chooser_set_accept_label (NautilusFileChooser *self,
     g_set_str (&self->accept_label, accept_label);
 
     gtk_button_set_label (GTK_BUTTON (self->accept_button), accept_label);
+    update_accept_button (self);
 }
 
 void

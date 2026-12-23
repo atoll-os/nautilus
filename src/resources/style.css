@@ -424,6 +424,12 @@ rubberband {
   padding-bottom: 0px;
 }
 
+/* Leave the room to the label, there are icons on both sides */
+.chooser-narrow-bar button.pill {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
 /* Buttons which are stacked for thumbs on narrow screens */
 .touch-buttons button {
   min-height: 38px;

@@ -9785,6 +9785,7 @@ create_inner_view (NautilusFilesView *self,
         nautilus_list_base_disable_dnd (self->list_base);
     }
 
+    nautilus_list_base_set_mode (self->list_base, mode);
     g_object_bind_property (self->slot, "narrow",
                             self->list_base, "narrow",
                             G_BINDING_SYNC_CREATE);
