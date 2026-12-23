@@ -446,6 +446,61 @@ on_update_page_tooltip (NautilusWindowSlot *slot,
     adw_tab_page_set_tooltip (page, escaped_name);
 }
 
+#define MIN_LABEL_SCALE 0.7
+
+static void
+fit_measure (GtkWidget      *widget,
+             GtkOrientation  orientation,
+             int             for_size,
+             int            *minimum,
+             int            *natural,
+             int            *minimum_baseline,
+             int            *natural_baseline)
+{
+    gtk_widget_measure (gtk_widget_get_first_child (widget), orientation, -1,
+                        NULL, natural, NULL, NULL);
+    *minimum = orientation == GTK_ORIENTATION_HORIZONTAL ? ceil (*natural * MIN_LABEL_SCALE) : *natural;
+}
+
+static void
+fit_allocate (GtkWidget *widget,
+              int        width,
+              int        height,
+              int        baseline)
+{
+    GtkWidget *label = gtk_widget_get_first_child (widget);
+    GskTransform *transform;
+    int natural;
+    double scale;
+
+    gtk_widget_measure (label, GTK_ORIENTATION_HORIZONTAL, -1, NULL, &natural, NULL, NULL);
+    scale = natural > width ? (double) width / natural : 1;
+    transform = gsk_transform_translate (NULL, &GRAPHENE_POINT_INIT ((width - natural * scale) / 2,
+                                                                     height * (1 - scale) / 2));
+    gtk_widget_allocate (label, natural, height, -1, gsk_transform_scale (transform, scale, scale));
+}
+
+/* With large text a long word doesn't fit below its icon. A smaller word can be
+ * read, one that ends in "…" can't. */
+static void
+fit_labels_of_buttons (GtkWidget *bar)
+{
+    for (GtkWidget *button = gtk_widget_get_first_child (bar);
+         button != NULL;
+         button = gtk_widget_get_next_sibling (button))
+    {
+        GtkWidget *box = gtk_button_get_child (GTK_BUTTON (button));
+        g_autoptr (GtkWidget) label = g_object_ref (gtk_widget_get_last_child (box));
+        GtkWidget *fit = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+
+        gtk_box_remove (GTK_BOX (box), label);
+        gtk_label_set_ellipsize (GTK_LABEL (label), PANGO_ELLIPSIZE_NONE);
+        gtk_box_append (GTK_BOX (fit), label);
+        gtk_widget_set_layout_manager (fit, gtk_custom_layout_new (NULL, fit_measure, fit_allocate));
+        gtk_box_append (GTK_BOX (box), fit);
+    }
+}
+
 static void
 on_split_view_collapsed_changed (NautilusWindow *window)
 {
@@ -1663,6 +1718,8 @@ nautilus_window_init (NautilusWindow *window)
     g_signal_connect_object (window->split_view, "notify::collapsed",
                              G_CALLBACK (on_split_view_collapsed_changed), window,
                              G_CONNECT_SWAPPED);
+
+    fit_labels_of_buttons (window->selection_bar);
 
     window->slot_signals = g_signal_group_new (NAUTILUS_TYPE_WINDOW_SLOT);
     g_signal_group_connect_swapped (window->slot_signals, "notify::selection-mode",
