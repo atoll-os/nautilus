@@ -8,6 +8,7 @@
 #include <test-utilities.h>
 
 #include <nautilus-application.h>
+#include <nautilus-back-swipe.h>
 #include <nautilus-enums.h>
 #include <nautilus-file.h>
 #include <nautilus-file-chooser.h>
@@ -1725,6 +1726,104 @@ test_unavailable_files (void)
     test_clear_tmp_dir ();
 }
 
+static void
+open_location (NautilusWindowSlot *slot,
+               GFile              *location)
+{
+    nautilus_window_slot_open_location_full (slot, location, NULL);
+    ITER_CONTEXT_WHILE (nautilus_window_slot_get_location (slot) == NULL ||
+                        !g_file_equal (nautilus_window_slot_get_location (slot), location) ||
+                        nautilus_window_slot_get_allow_stop (slot));
+}
+
+static void
+test_back_swipe (void)
+{
+    g_autoptr (GFile) first = g_file_new_for_path (test_get_tmp_dir ());
+    g_autoptr (GFile) second = g_file_get_child (first, "a_folder");
+    NautilusWindowSlot *slot = nautilus_window_slot_new (NAUTILUS_MODE_BROWSE);
+    AdwOverlaySplitView *split_view = ADW_OVERLAY_SPLIT_VIEW (adw_overlay_split_view_new ());
+    GtkWindow *window = GTK_WINDOW (gtk_window_new ());
+
+    g_assert_true (g_file_make_directory (second, NULL, NULL));
+    adw_overlay_split_view_set_content (split_view, GTK_WIDGET (slot));
+
+    NautilusBackSwipe *swipe = nautilus_back_swipe_new (split_view);
+
+    nautilus_back_swipe_set_slot (swipe, slot);
+    gtk_window_set_default_size (window, 360, 600);
+    gtk_window_set_child (window, GTK_WIDGET (split_view));
+    gtk_window_present (window);
+
+    /* Only in a narrow window */
+    open_location (slot, first);
+    adw_overlay_split_view_set_show_sidebar (split_view, FALSE);
+    g_assert_false (nautilus_back_swipe_begin (swipe, 5));
+    nautilus_window_slot_set_narrow (slot, TRUE);
+
+    /* Without a way back, the sidebar opens */
+    g_assert_true (nautilus_back_swipe_begin (swipe, 5));
+    g_assert_true (nautilus_back_swipe_update (swipe, 12, 0));
+    g_assert_false (adw_overlay_split_view_get_show_sidebar (split_view));
+    g_assert_true (nautilus_back_swipe_update (swipe, 40, 0));
+    g_assert_true (adw_overlay_split_view_get_show_sidebar (split_view));
+    nautilus_back_swipe_end (swipe);
+    adw_overlay_split_view_set_show_sidebar (split_view, FALSE);
+
+    /* Unless there is a selection to leave, for which the back button is disabled */
+    g_object_set (slot, "selection-mode", TRUE, NULL);
+    g_assert_true (nautilus_back_swipe_begin (swipe, 5));
+    g_assert_true (nautilus_back_swipe_update (swipe, 120, 0));
+    nautilus_back_swipe_end (swipe);
+    g_assert_false (nautilus_window_slot_get_selection_mode (slot));
+    g_assert_false (adw_overlay_split_view_get_show_sidebar (split_view));
+
+    open_location (slot, second);
+
+    /* Not from the middle */
+    g_assert_false (nautilus_back_swipe_begin (swipe, 60));
+
+    /* Scrolling */
+    g_assert_true (nautilus_back_swipe_begin (swipe, 5));
+    g_assert_false (nautilus_back_swipe_update (swipe, 10, 40));
+    nautilus_back_swipe_end (swipe);
+
+    /* Too short, and returned */
+    g_assert_true (nautilus_back_swipe_begin (swipe, 5));
+    g_assert_true (nautilus_back_swipe_update (swipe, 40, 5));
+    nautilus_back_swipe_end (swipe);
+    g_assert_true (nautilus_back_swipe_begin (swipe, 5));
+    g_assert_true (nautilus_back_swipe_update (swipe, 200, 5));
+    g_assert_true (nautilus_back_swipe_update (swipe, 20, 5));
+    nautilus_back_swipe_end (swipe);
+    for (guint i = 0; i < 20; i++)
+    {
+        g_main_context_iteration (NULL, FALSE);
+    }
+    g_assert_true (g_file_equal (nautilus_window_slot_get_location (slot), second));
+    g_assert_true (nautilus_window_slot_get_can_go_back (slot));
+
+    /* Far enough */
+    g_assert_true (nautilus_back_swipe_begin (swipe, 5));
+    g_assert_true (nautilus_back_swipe_update (swipe, 120, 30));
+    nautilus_back_swipe_end (swipe);
+    ITER_CONTEXT_WHILE (!g_file_equal (nautilus_window_slot_get_location (slot), first));
+    g_assert_false (adw_overlay_split_view_get_show_sidebar (split_view));
+
+    /* From the other side for languages written from right to left */
+    open_location (slot, second);
+    gtk_widget_set_direction (GTK_WIDGET (swipe), GTK_TEXT_DIR_RTL);
+    g_assert_false (nautilus_back_swipe_begin (swipe, 5));
+    g_assert_true (nautilus_back_swipe_begin (swipe, gtk_widget_get_width (GTK_WIDGET (swipe)) - 5));
+    g_assert_false (nautilus_back_swipe_update (swipe, 120, 0));
+    g_assert_true (nautilus_back_swipe_update (swipe, -120, 0));
+    nautilus_back_swipe_end (swipe);
+    ITER_CONTEXT_WHILE (!g_file_equal (nautilus_window_slot_get_location (slot), first));
+
+    gtk_window_destroy (window);
+    test_clear_tmp_dir ();
+}
+
 static GtkWidget *
 find_editable (GtkWidget *widget)
 {
@@ -1916,6 +2015,8 @@ main (int   argc,
                      test_move_to_in_narrow_window);
     g_test_add_func ("/view/touch/unavailable_files",
                      test_unavailable_files);
+    g_test_add_func ("/view/touch/back_swipe",
+                     test_back_swipe);
     g_test_add_func ("/view/touch/rename",
                      test_rename_in_narrow_window);
     g_test_add_func ("/view/touch/narrow_columns",

@@ -14,6 +14,7 @@
 #include <glib/gi18n.h>
 #include <gtk/gtk.h>
 
+#include "nautilus-back-swipe.h"
 #include "nautilus-directory.h"
 #include "nautilus-enum-types.h"
 #include "nautilus-file.h"
@@ -818,6 +819,8 @@ nautilus_file_chooser_constructed (GObject *object)
     g_object_bind_property (self->split_view, "collapsed",
                             self->slot, "narrow",
                             G_BINDING_SYNC_CREATE);
+    nautilus_back_swipe_set_slot (nautilus_back_swipe_new (ADW_OVERLAY_SPLIT_VIEW (self->split_view)),
+                                  self->slot);
     g_signal_connect_swapped (self->slot, "notify::narrow",
                               G_CALLBACK (update_accept_button), self);
     g_signal_connect_swapped (self->slot, "notify::selection",

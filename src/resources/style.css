@@ -292,6 +292,19 @@
   opacity: 0.4;
 }
 
+/* Follows a finger which swipes back */
+.nautilus-back-arrow {
+  padding: 12px;
+  border-radius: 9999px;
+  color: var(--popover-fg-color);
+  background-color: var(--popover-bg-color);
+  box-shadow: 0 1px 5px 1px var(--popover-shade-color), 0 2px 8px 2px rgb(0 0 0 / 20%);
+}
+.nautilus-back-arrow.ready {
+  color: var(--accent-fg-color);
+  background-color: var(--accent-bg-color);
+}
+
 /* The views have a gray accent color, but the check marks need to stand out. An
  * empty one has a background as it can be on top of a thumbnail. */
 .nautilus-view-cell checkbutton.selection-mode check:not(:checked) {

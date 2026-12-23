@@ -44,6 +44,7 @@
 #endif
 
 #include "nautilus-application.h"
+#include "nautilus-back-swipe.h"
 #include "nautilus-bookmark.h"
 #include "nautilus-bookmark-list.h"
 #include "nautilus-clipboard.h"
@@ -99,6 +100,7 @@ struct _NautilusWindow
     NautilusWindowSlot *active_slot; /* weak reference */
 
     GtkWidget *split_view;
+    NautilusBackSwipe *back_swipe;
     GtkWidget *action_bar;
     GtkWidget *selection_header;
     GtkWidget *selection_title;
@@ -1585,6 +1587,7 @@ set_active_slot (NautilusWindow     *window,
 
     g_set_weak_pointer (&window->active_slot, new_slot);
     g_signal_group_set_target (window->slot_signals, new_slot);
+    nautilus_back_swipe_set_slot (window->back_swipe, new_slot);
     update_selection_mode (window);
 
     /* make new slot active, if it exists */
@@ -1796,6 +1799,7 @@ nautilus_window_init (NautilusWindow *window)
                              G_CONNECT_SWAPPED);
 
     fit_labels_of_buttons (window->selection_bar);
+    window->back_swipe = nautilus_back_swipe_new (ADW_OVERLAY_SPLIT_VIEW (window->split_view));
 
     window->slot_signals = g_signal_group_new (NAUTILUS_TYPE_WINDOW_SLOT);
     g_signal_group_connect_swapped (window->slot_signals, "notify::selection-mode",

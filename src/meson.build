@@ -66,6 +66,8 @@ libnautilus_sources = [
   'nautilus-batch-rename-utilities.h',
   'nautilus-bookmark.c',
   'nautilus-bookmark.h',
+  'nautilus-back-swipe.c',
+  'nautilus-back-swipe.h',
   'nautilus-bookmark-list.c',
   'nautilus-bookmark-list.h',
   'nautilus-clipboard.c',
