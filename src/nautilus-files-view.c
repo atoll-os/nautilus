@@ -57,6 +57,7 @@
 #include "nautilus-grid-view.h"
 #include "nautilus-grid-view-captions-dialog.h"
 #include "nautilus-list-view.h"
+#include "nautilus-menu-sheet.h"
 #include "nautilus-metadata.h"
 #include "nautilus-mime-actions.h"
 #include "nautilus-network-view.h"
@@ -3395,6 +3396,13 @@ nautilus_files_view_display_selection_info (NautilusFilesView *view)
 
     g_return_if_fail (NAUTILUS_IS_FILES_VIEW (view));
 
+    if (nautilus_window_slot_get_selection_mode (view->slot))
+    {
+        /* The header has the number of files, don't cover any of them. */
+        real_floating_bar_set_short_status (view, NULL, NULL);
+        return;
+    }
+
     if (view->list_base != NULL && NAUTILUS_IS_NETWORK_VIEW (view->list_base))
     {
         /* Selection info is not relevant on this view and visually clashes with
@@ -5905,6 +5913,9 @@ action_copy (GSimpleAction *action,
     selection = nautilus_files_view_get_selection_for_file_transfer (view);
     clipboard = gtk_widget_get_clipboard (GTK_WIDGET (view));
     nautilus_clipboard_prepare_for_files (clipboard, selection, FALSE);
+
+    /* What's next is to go where to paste. */
+    nautilus_window_slot_cancel_selection_mode (view->slot);
 }
 
 static void
@@ -5921,6 +5932,7 @@ action_cut (GSimpleAction *action,
     selection = nautilus_files_view_get_selection_for_file_transfer (view);
     clipboard = gtk_widget_get_clipboard (GTK_WIDGET (view));
     nautilus_clipboard_prepare_for_files (clipboard, selection, TRUE);
+    nautilus_window_slot_cancel_selection_mode (view->slot);
 }
 
 static void
@@ -6894,6 +6906,82 @@ action_template_empty (GSimpleAction *action,
     nautilus_files_view_new_file (self, NULL, NULL);
 }
 
+static void
+present_menu_sheet (NautilusFilesView *self,
+                    const char        *title,
+                    GMenuModel        *model)
+{
+    NautilusMenuSheet *sheet = nautilus_menu_sheet_new (title, model, "view",
+                                                        self->view_action_group);
+
+    adw_dialog_present (ADW_DIALOG (sheet), GTK_WIDGET (self));
+}
+
+static void
+action_show_more_actions (GSimpleAction *action,
+                          GVariant      *state,
+                          gpointer       user_data)
+{
+    NautilusFilesView *self = NAUTILUS_FILES_VIEW (user_data);
+    g_autolist (NautilusFile) selection = nautilus_files_view_get_selection (self);
+    guint count = g_list_length (selection);
+    g_autofree char *title = NULL;
+
+    if (selection == NULL)
+    {
+        return;
+    }
+
+    update_context_menus_if_pending (self);
+
+    if (count == 1)
+    {
+        title = g_strdup (nautilus_file_get_display_name (selection->data));
+    }
+    else
+    {
+        title = g_strdup_printf (ngettext ("%'d Selected", "%'d Selected", count), count);
+    }
+
+    present_menu_sheet (self, title, G_MENU_MODEL (self->selection_menu_model));
+}
+
+static void
+action_share (GSimpleAction *action,
+              GVariant      *state,
+              gpointer       user_data)
+{
+    NautilusFilesView *self = NAUTILUS_FILES_VIEW (user_data);
+    g_autoptr (GMenu) menu = g_menu_new ();
+    const char *entries[][2] =
+    {
+        { N_("Email…"), "view.send-email" },
+        { N_("Open _With…"), "view.open-with-other-application" },
+        { N_("Copy to Clipboard"), "view.copy" },
+    };
+
+    for (guint i = 0; i < G_N_ELEMENTS (entries); i++)
+    {
+        g_autoptr (GMenuItem) item = g_menu_item_new (_(entries[i][0]), entries[i][1]);
+
+        g_menu_item_set_attribute (item, "hidden-when", "s", "action-disabled");
+        g_menu_append_item (menu, item);
+    }
+
+    present_menu_sheet (self, _("Share"), G_MENU_MODEL (menu));
+}
+
+static void
+action_select_items (GSimpleAction *action,
+                     GVariant      *state,
+                     gpointer       user_data)
+{
+    NautilusFilesView *self = NAUTILUS_FILES_VIEW (user_data);
+
+    nautilus_files_view_set_selection (self, NULL, NAUTILUS_SELECTION_SOURCE_MANUAL);
+    g_object_set (self->slot, "selection-mode", TRUE, NULL);
+}
+
 const GActionEntry view_entries[] =
 {
     /* Toolbar menu */
@@ -6908,6 +6996,7 @@ const GActionEntry view_entries[] =
     { .name = "empty-trash", .activate = action_empty_trash },
     { .name = "new-folder", .activate = action_new_folder },
     { .name = "select-all", .activate = action_select_all },
+    { .name = "select-items", .activate = action_select_items },
     { .name = "paste", .activate = action_paste_files },
     { .name = "copy-current-location", .activate = action_copy_current_location },
     { .name = "paste_accel", .activate = action_paste_files_accel },
@@ -6956,6 +7045,8 @@ const GActionEntry view_entries[] =
     { .name = "extract-to", .activate = action_extract_to },
     { .name = "compress", .activate = action_compress },
     { .name = "send-email", .activate = action_send_email },
+    { .name = "share", .activate = action_share },
+    { .name = "show-more-actions", .activate = action_show_more_actions },
     { .name = "console", .activate = action_open_console },
     { .name = "current-directory-console", .activate = action_current_dir_open_console },
     { .name = "properties", .activate = action_properties},
@@ -7570,6 +7661,21 @@ nautilus_files_view_update_actions_state (NautilusFilesView *self)
     g_simple_action_set_enabled (G_SIMPLE_ACTION (action),
                                  mode == NAUTILUS_MODE_BROWSE &&
                                  app_info_mailto != NULL);
+    action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
+                                         "share");
+    g_simple_action_set_enabled (G_SIMPLE_ACTION (action),
+                                 mode == NAUTILUS_MODE_BROWSE &&
+                                 can_copy_files);
+    action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
+                                         "show-more-actions");
+    g_simple_action_set_enabled (G_SIMPLE_ACTION (action), selection != NULL);
+    action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
+                                         "select-items");
+    g_simple_action_set_enabled (G_SIMPLE_ACTION (action),
+                                 nautilus_window_slot_get_narrow (self->slot) &&
+                                 !nautilus_window_slot_get_selection_mode (self->slot) &&
+                                 !nautilus_view_model_get_single_selection (self->model) &&
+                                 !is_network_view);
     action = g_action_map_lookup_action (G_ACTION_MAP (view_action_group),
                                          "copy-to");
     g_simple_action_set_enabled (G_SIMPLE_ACTION (action),
@@ -8272,6 +8378,18 @@ nautilus_files_view_pop_up_selection_context_menu (NautilusFilesView *self,
                                      &(GdkRectangle){ point->x, point->y, 0, 0 });
     }
     gtk_popover_popup (GTK_POPOVER (self->selection_menu));
+}
+
+static void
+on_slot_mode_changed (NautilusFilesView *self)
+{
+    if (self->in_destruction || self->list_base == NULL)
+    {
+        return;
+    }
+
+    nautilus_files_view_update_actions_state (self);
+    nautilus_files_view_display_selection_info (self);
 }
 
 static void
@@ -9157,6 +9275,12 @@ nautilus_files_view_constructed (GObject *object)
     g_signal_connect_object (self->slot, "notify::active",
                              G_CALLBACK (slot_active_changed), self,
                              G_CONNECT_DEFAULT);
+    g_signal_connect_object (self->slot, "notify::narrow",
+                             G_CALLBACK (on_slot_mode_changed), self,
+                             G_CONNECT_SWAPPED);
+    g_signal_connect_object (self->slot, "notify::selection-mode",
+                             G_CALLBACK (on_slot_mode_changed), self,
+                             G_CONNECT_SWAPPED);
 
     self->model = nautilus_view_model_new (use_single_selection);
     g_object_bind_property (self->slot, "filter",
@@ -9660,6 +9784,13 @@ create_inner_view (NautilusFilesView *self,
     {
         nautilus_list_base_disable_dnd (self->list_base);
     }
+
+    g_object_bind_property (self->slot, "narrow",
+                            self->list_base, "narrow",
+                            G_BINDING_SYNC_CREATE);
+    g_object_bind_property (self->slot, "selection-mode",
+                            self->list_base, "selection-mode",
+                            G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE);
 
     gtk_overlay_set_child (GTK_OVERLAY (self->overlay), GTK_WIDGET (self->list_base));
 }

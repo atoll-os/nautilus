@@ -161,8 +161,13 @@ apply_columns_settings (NautilusListView  *self,
     /* always show name column */
     g_hash_table_insert (visible_columns_hash, g_strdup ("name"), g_strdup ("name"));
 
+    /* The name cell has the details below the name when the view is narrow. */
+    if (nautilus_list_base_get_narrow (NAUTILUS_LIST_BASE (self)))
+    {
+        visible_columns = NULL;
+    }
     /* always show star column if supported */
-    if (nautilus_tag_manager_can_star_contents (nautilus_tag_manager_get (), location) ||
+    else if (nautilus_tag_manager_can_star_contents (nautilus_tag_manager_get (), location) ||
         g_file_has_uri_scheme (location, SCHEME_STARRED))
     {
         g_hash_table_insert (visible_columns_hash, g_strdup ("starred"), g_strdup ("starred"));
@@ -1084,6 +1089,25 @@ on_model_changed (NautilusListView *self)
 }
 
 static void
+on_narrow_changed (NautilusListView *self)
+{
+    gboolean narrow = nautilus_list_base_get_narrow (NAUTILUS_LIST_BASE (self));
+    GtkWidget *header = gtk_widget_get_first_child (GTK_WIDGET (self->view_ui));
+
+    /* A header for a single column is of no use. The columns can be sorted
+     * from the menu too. There is no API to hide it. */
+    if (header != NULL && g_str_equal (gtk_widget_get_css_name (header), "header"))
+    {
+        gtk_widget_set_visible (header, !narrow);
+    }
+
+    if (nautilus_list_base_get_directory_as_file (NAUTILUS_LIST_BASE (self)) != NULL)
+    {
+        update_columns_settings_from_metadata_and_preferences (self);
+    }
+}
+
+static void
 nautilus_list_view_init (NautilusListView *self)
 {
     GtkWidget *scrolled_window = nautilus_list_base_get_scrolled_window (NAUTILUS_LIST_BASE (self));
@@ -1118,6 +1142,7 @@ nautilus_list_view_init (NautilusListView *self)
     g_signal_connect (column_view_sorter, "changed", G_CALLBACK (on_sorter_changed), self);
 
     g_signal_connect_swapped (self, "notify::model", G_CALLBACK (on_model_changed), self);
+    g_signal_connect_swapped (self, "notify::narrow", G_CALLBACK (on_narrow_changed), self);
 
     gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled_window),
                                    GTK_WIDGET (self->view_ui));

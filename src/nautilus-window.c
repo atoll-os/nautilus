@@ -99,6 +99,17 @@ struct _NautilusWindow
     NautilusWindowSlot *active_slot; /* weak reference */
 
     GtkWidget *split_view;
+    GtkWidget *action_bar;
+    GtkWidget *selection_header;
+    GtkWidget *selection_title;
+    GtkWidget *selection_bar;
+    GtkWidget *share_button;
+    GtkWidget *copy_to_button;
+    GtkWidget *move_to_button;
+    GtkWidget *trash_button;
+    GtkWidget *restore_button;
+    GtkWidget *delete_button;
+    GSignalGroup *slot_signals;
 
     /* Side Pane */
     NautilusSidebar *places_sidebar;
@@ -433,6 +444,82 @@ on_update_page_tooltip (NautilusWindowSlot *slot,
     }
 
     adw_tab_page_set_tooltip (page, escaped_name);
+}
+
+static void
+on_split_view_collapsed_changed (NautilusWindow *window)
+{
+    gboolean narrow = adw_overlay_split_view_get_collapsed (ADW_OVERLAY_SPLIT_VIEW (window->split_view));
+
+    for (GList *l = window->slots; l != NULL; l = l->next)
+    {
+        nautilus_window_slot_set_narrow (l->data, narrow);
+    }
+}
+
+static void
+update_selection_mode (NautilusWindow *window)
+{
+    NautilusWindowSlot *slot = window->active_slot;
+    gboolean selection_mode = slot != NULL && nautilus_window_slot_get_selection_mode (slot);
+
+    /* The bars which hide now may have the focus. Without any focus, the
+     * keyboard shortcuts of the slot would not work. */
+    if (selection_mode != gtk_widget_get_visible (window->selection_bar) && slot != NULL)
+    {
+        gtk_widget_grab_focus (GTK_WIDGET (slot));
+    }
+
+    gtk_widget_set_visible (window->toolbar, !selection_mode);
+    gtk_widget_set_visible (window->action_bar, !selection_mode);
+    gtk_widget_set_visible (window->selection_header, selection_mode);
+    gtk_widget_set_visible (window->selection_bar, selection_mode);
+
+    if (!selection_mode)
+    {
+        return;
+    }
+
+    guint count = g_list_length (nautilus_window_slot_get_selection (slot));
+    GFile *location = nautilus_window_slot_get_location (slot);
+    gboolean in_trash = location != NULL && g_file_has_uri_scheme (location, SCHEME_TRASH);
+    g_autofree char *title = NULL;
+
+    if (count == 0)
+    {
+        title = g_strdup (_("Select Items"));
+    }
+    else
+    {
+        title = g_strdup_printf (ngettext ("%'d Selected", "%'d Selected", count), count);
+    }
+
+    if (g_strcmp0 (adw_window_title_get_title (ADW_WINDOW_TITLE (window->selection_title)), title) != 0)
+    {
+        adw_window_title_set_title (ADW_WINDOW_TITLE (window->selection_title), title);
+        gtk_accessible_announce (GTK_ACCESSIBLE (window), title,
+                                 GTK_ACCESSIBLE_ANNOUNCEMENT_PRIORITY_MEDIUM);
+    }
+
+    gtk_widget_set_visible (window->share_button, !in_trash);
+    gtk_widget_set_visible (window->copy_to_button, !in_trash);
+    gtk_widget_set_visible (window->move_to_button, !in_trash);
+    gtk_widget_set_visible (window->trash_button, !in_trash);
+    gtk_widget_set_visible (window->restore_button, in_trash);
+    gtk_widget_set_visible (window->delete_button, in_trash);
+}
+
+static void
+action_cancel_selection_mode (GSimpleAction *action,
+                              GVariant      *state,
+                              gpointer       user_data)
+{
+    NautilusWindow *window = NAUTILUS_WINDOW (user_data);
+
+    if (window->active_slot != NULL)
+    {
+        nautilus_window_slot_cancel_selection_mode (window->active_slot);
+    }
 }
 
 static NautilusWindowSlot *
@@ -1017,6 +1104,7 @@ tab_view_page_attached_cb (AdwTabView     *tab_view,
     NautilusWindowSlot *slot = NAUTILUS_WINDOW_SLOT (adw_tab_page_get_child (page));
 
     window->slots = g_list_prepend (window->slots, slot);
+    nautilus_window_slot_set_narrow (slot, adw_overlay_split_view_get_collapsed (ADW_OVERLAY_SPLIT_VIEW (window->split_view)));
 
     g_signal_emit (window, signals[LOCATIONS_CHANGED], 0);
 }
@@ -1110,6 +1198,7 @@ const GActionEntry win_entries[] =
     { .name = "go-to-tab", .parameter_type = "i", .state = "0", .change_state = action_go_to_tab },
     { .name = "restore-tab", .activate = action_restore_tab },
     { .name = "toggle-sidebar", .activate = action_toggle_sidebar },
+    { .name = "cancel-selection-mode", .activate = action_cancel_selection_mode },
 };
 
 static void
@@ -1258,6 +1347,8 @@ nautilus_window_dispose (GObject *object)
 
     g_debug ("Destroying window");
 
+    g_clear_object (&window->slot_signals);
+
     /* close all slots safely */
     slots_copy = g_list_copy (window->slots);
     g_list_foreach (slots_copy, (GFunc) remove_slot_from_window, window);
@@ -1362,6 +1453,8 @@ set_active_slot (NautilusWindow     *window,
     }
 
     g_set_weak_pointer (&window->active_slot, new_slot);
+    g_signal_group_set_target (window->slot_signals, new_slot);
+    update_selection_mode (window);
 
     /* make new slot active, if it exists */
     if (new_slot)
@@ -1567,6 +1660,18 @@ nautilus_window_init (NautilusWindow *window)
     g_signal_connect (window, "notify::maximized",
                       G_CALLBACK (on_is_maximized_changed), NULL);
 
+    g_signal_connect_object (window->split_view, "notify::collapsed",
+                             G_CALLBACK (on_split_view_collapsed_changed), window,
+                             G_CONNECT_SWAPPED);
+
+    window->slot_signals = g_signal_group_new (NAUTILUS_TYPE_WINDOW_SLOT);
+    g_signal_group_connect_swapped (window->slot_signals, "notify::selection-mode",
+                                    G_CALLBACK (update_selection_mode), window);
+    g_signal_group_connect_swapped (window->slot_signals, "notify::selection",
+                                    G_CALLBACK (update_selection_mode), window);
+    g_signal_group_connect_swapped (window->slot_signals, "notify::location",
+                                    G_CALLBACK (update_selection_mode), window);
+
     window->slots = NULL;
     window->active_slot = NULL;
 
@@ -1683,6 +1788,16 @@ nautilus_window_class_init (NautilusWindowClass *class)
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, undo_redo_section);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, toolbar);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, split_view);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, action_bar);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, selection_header);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, selection_title);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, selection_bar);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, share_button);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, copy_to_button);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, move_to_button);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, trash_button);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, restore_button);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, delete_button);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, places_sidebar);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, toast_overlay);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, tab_overview);

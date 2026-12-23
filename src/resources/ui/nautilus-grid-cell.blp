@@ -19,6 +19,18 @@ template $NautilusGridCell: $NautilusViewCell {
     ]
   }
 
+  CheckButton selection_check {
+    visible: bind template.view as <$NautilusListBase>.selection-mode;
+    active: bind template.selected;
+    can-target: false;
+    can-focus: false;
+    accessible-role: presentation;
+
+    styles [
+      "selection-mode",
+    ]
+  }
+
   Box labels_box {
     orientation: vertical;
 

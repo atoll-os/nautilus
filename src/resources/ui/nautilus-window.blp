@@ -193,6 +193,29 @@ template $NautilusWindow: Adw.ApplicationWindow {
             }
 
             [top]
+            Adw.HeaderBar selection_header {
+              visible: false;
+              show-start-title-buttons: false;
+              show-end-title-buttons: false;
+
+              [start]
+              Button {
+                icon-name: "window-close-symbolic";
+                tooltip-text: _("Cancel");
+                action-name: "win.cancel-selection-mode";
+              }
+
+              title-widget: Adw.WindowTitle selection_title {};
+
+              [end]
+              Button {
+                icon-name: "edit-select-all-symbolic";
+                tooltip-text: _("Select All");
+                action-name: "view.select-all";
+              }
+            }
+
+            [top]
             Adw.TabBar tab_bar {
               view: tab_view;
             }
@@ -210,6 +233,212 @@ template $NautilusWindow: Adw.ApplicationWindow {
             [bottom]
             $NautilusNetworkAddressBar network_address_bar {
               visible: false;
+            }
+
+            [bottom]
+            Box selection_bar {
+              visible: false;
+
+              styles [
+                "toolbar",
+                "nautilus-selection-bar",
+              ]
+
+              Button share_button {
+                hexpand: true;
+                action-name: "view.share";
+                tooltip-text: _("Share");
+
+                child: Box {
+                  orientation: vertical;
+                  spacing: 3;
+
+                  Image {
+                    icon-name: "nautilus-share-symbolic";
+                  }
+
+                  Label {
+                    label: _("Share");
+                    ellipsize: end;
+
+                    styles [
+                      "caption",
+                    ]
+                  }
+                };
+
+                styles [
+                  "flat",
+                ]
+              }
+
+              Button copy_to_button {
+                hexpand: true;
+                action-name: "view.copy-to";
+                tooltip-text: _("Copy to…");
+
+                child: Box {
+                  orientation: vertical;
+                  spacing: 3;
+
+                  Image {
+                    icon-name: "edit-copy-symbolic";
+                  }
+
+                  Label {
+                    label: C_("selection action", "Copy");
+                    ellipsize: end;
+
+                    styles [
+                      "caption",
+                    ]
+                  }
+                };
+
+                styles [
+                  "flat",
+                ]
+              }
+
+              Button move_to_button {
+                hexpand: true;
+                action-name: "view.move-to";
+                tooltip-text: _("Move to…");
+
+                child: Box {
+                  orientation: vertical;
+                  spacing: 3;
+
+                  Image {
+                    icon-name: "nautilus-folder-move-symbolic";
+                  }
+
+                  Label {
+                    label: C_("selection action", "Move");
+                    ellipsize: end;
+
+                    styles [
+                      "caption",
+                    ]
+                  }
+                };
+
+                styles [
+                  "flat",
+                ]
+              }
+
+              Button trash_button {
+                hexpand: true;
+                action-name: "view.move-to-trash";
+                tooltip-text: _("Move to Trash");
+
+                child: Box {
+                  orientation: vertical;
+                  spacing: 3;
+
+                  Image {
+                    icon-name: "user-trash-symbolic";
+                  }
+
+                  Label {
+                    label: C_("selection action", "Trash");
+                    ellipsize: end;
+
+                    styles [
+                      "caption",
+                    ]
+                  }
+                };
+
+                styles [
+                  "flat",
+                ]
+              }
+
+              Button restore_button {
+                hexpand: true;
+                action-name: "view.restore-from-trash";
+                tooltip-text: _("Restore");
+
+                child: Box {
+                  orientation: vertical;
+                  spacing: 3;
+
+                  Image {
+                    icon-name: "edit-undo-symbolic";
+                  }
+
+                  Label {
+                    label: _("Restore");
+                    ellipsize: end;
+
+                    styles [
+                      "caption",
+                    ]
+                  }
+                };
+
+                styles [
+                  "flat",
+                ]
+              }
+
+              Button delete_button {
+                hexpand: true;
+                action-name: "view.delete-from-trash";
+                tooltip-text: _("Delete…");
+
+                child: Box {
+                  orientation: vertical;
+                  spacing: 3;
+
+                  Image {
+                    icon-name: "edit-delete-symbolic";
+                  }
+
+                  Label {
+                    label: C_("selection action", "Delete");
+                    ellipsize: end;
+
+                    styles [
+                      "caption",
+                    ]
+                  }
+                };
+
+                styles [
+                  "flat",
+                ]
+              }
+
+              Button {
+                hexpand: true;
+                action-name: "view.show-more-actions";
+                tooltip-text: _("More");
+
+                child: Box {
+                  orientation: vertical;
+                  spacing: 3;
+
+                  Image {
+                    icon-name: "view-more-horizontal-symbolic";
+                  }
+
+                  Label {
+                    label: _("More");
+                    ellipsize: end;
+
+                    styles [
+                      "caption",
+                    ]
+                  }
+                };
+
+                styles [
+                  "flat",
+                ]
+              }
             }
 
             [bottom]

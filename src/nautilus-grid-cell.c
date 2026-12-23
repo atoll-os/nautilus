@@ -9,6 +9,7 @@
 #include "nautilus-file.h"
 #include "nautilus-global-preferences.h"
 #include "nautilus-image.h"
+#include "nautilus-list-base.h"
 #include "nautilus-tag-manager.h"
 #include "nautilus-thumbnails.h"
 #include "nautilus-ui-utilities.h"
@@ -25,6 +26,7 @@ struct _NautilusGridCell
 
     GtkWidget *icon;
     GtkWidget *emblems_box;
+    GtkWidget *selection_check;
     GtkWidget *labels_box;
     GtkWidget *caption_labels[NAUTILUS_GRID_CELL_N_CAPTIONS];
 
@@ -408,6 +410,19 @@ nautilus_grid_cell_size_allocate (GtkWidget *widget,
     }
     gtk_widget_size_allocate (self->emblems_box, &child_allocation, -1);
 
+    /* The check mark overlaps the "start" margin and the corner of the icon. */
+    if (gtk_widget_should_layout (self->selection_check))
+    {
+        GtkRequisition size;
+
+        gtk_widget_get_preferred_size (self->selection_check, &size, NULL);
+        child_allocation = (GtkAllocation) {
+            gtk_widget_get_direction (widget) == GTK_TEXT_DIR_LTR ? 0 : width - size.width, 0,
+            size.width, size.height
+        };
+        gtk_widget_size_allocate (self->selection_check, &child_allocation, -1);
+    }
+
     /* Give the remaining space to labels box. */
     child_allocation = (GtkAllocation) {
         0, icon_size + VERTICAL_PADDING,
@@ -473,11 +488,13 @@ nautilus_grid_cell_class_init (NautilusGridCellClass *klass)
     widget_class->snapshot = snapshot;
 
     g_type_ensure (NAUTILUS_TYPE_IMAGE);
+    g_type_ensure (NAUTILUS_TYPE_LIST_BASE);
 
     gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/nautilus/ui/nautilus-grid-cell.ui");
 
     gtk_widget_class_bind_template_child (widget_class, NautilusGridCell, icon);
     gtk_widget_class_bind_template_child (widget_class, NautilusGridCell, emblems_box);
+    gtk_widget_class_bind_template_child (widget_class, NautilusGridCell, selection_check);
     gtk_widget_class_bind_template_child (widget_class, NautilusGridCell, labels_box);
 
     gtk_widget_class_bind_template_callback (widget_class, on_label_query_tooltip);

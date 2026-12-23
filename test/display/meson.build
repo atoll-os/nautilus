@@ -8,6 +8,7 @@ tests = {
   },
   'test-icon-info': {},
   'test-image': {},
+  'test-menu-sheet': {},
   'test-sidebar': {
     'is_parallel' : false,
   },

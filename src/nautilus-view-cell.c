@@ -31,6 +31,7 @@ struct _NautilusViewCellPrivate
 
     guint icon_size;
     guint position;
+    gboolean selected;
 };
 
 
@@ -43,6 +44,7 @@ enum
     PROP_ITEM,
     PROP_ICON_SIZE,
     PROP_POSITION,
+    PROP_SELECTED,
     N_PROPS
 };
 
@@ -80,6 +82,12 @@ nautilus_view_cell_get_property (GObject    *object,
         case PROP_POSITION:
         {
             g_value_set_uint (value, priv->position);
+        }
+        break;
+
+        case PROP_SELECTED:
+        {
+            g_value_set_boolean (value, priv->selected);
         }
         break;
 
@@ -122,6 +130,12 @@ nautilus_view_cell_set_property (GObject      *object,
         case PROP_POSITION:
         {
             priv->position = g_value_get_uint (value);
+        }
+        break;
+
+        case PROP_SELECTED:
+        {
+            priv->selected = g_value_get_boolean (value);
         }
         break;
 
@@ -177,6 +191,9 @@ nautilus_view_cell_class_init (NautilusViewCellClass *klass)
     properties[PROP_POSITION] = g_param_spec_uint ("position", NULL, NULL,
                                                    0, G_MAXUINT, GTK_INVALID_LIST_POSITION,
                                                    G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    properties[PROP_SELECTED] = g_param_spec_boolean ("selected", NULL, NULL,
+                                                      FALSE,
+                                                      G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
     g_object_class_install_properties (object_class, N_PROPS, properties);
 }
 
