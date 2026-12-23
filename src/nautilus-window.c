@@ -101,6 +101,7 @@ struct _NautilusWindow
 
     GtkWidget *split_view;
     NautilusBackSwipe *back_swipe;
+    GtkWidget *recent_button;
     GtkWidget *action_bar;
     GtkWidget *selection_header;
     GtkWidget *selection_title;
@@ -1801,6 +1802,17 @@ nautilus_window_init (NautilusWindow *window)
     fit_labels_of_buttons (window->selection_bar);
     window->back_swipe = nautilus_back_swipe_new (ADW_OVERLAY_SPLIT_VIEW (window->split_view));
 
+    if (g_strv_contains (g_vfs_get_supported_uri_schemes (g_vfs_get_default ()), SCHEME_RECENT))
+    {
+        g_object_bind_property (gtk_widget_get_settings (GTK_WIDGET (window)), "gtk-recent-files-enabled",
+                                window->recent_button, "visible",
+                                G_BINDING_SYNC_CREATE);
+    }
+    else
+    {
+        gtk_widget_set_visible (window->recent_button, FALSE);
+    }
+
     window->slot_signals = g_signal_group_new (NAUTILUS_TYPE_WINDOW_SLOT);
     g_signal_group_connect_swapped (window->slot_signals, "notify::selection-mode",
                                     G_CALLBACK (update_selection_mode), window);
@@ -1925,6 +1937,7 @@ nautilus_window_class_init (NautilusWindowClass *class)
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, undo_redo_section);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, toolbar);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, split_view);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, recent_button);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, action_bar);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, selection_header);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, selection_title);
