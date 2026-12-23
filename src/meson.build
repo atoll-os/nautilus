@@ -163,6 +163,8 @@ libnautilus_sources = [
   'nautilus-location-banner.c',
   'nautilus-location-entry.c',
   'nautilus-location-entry.h',
+  'nautilus-menu-sheet.c',
+  'nautilus-menu-sheet.h',
   'nautilus-metadata.c',
   'nautilus-metadata.h',
   'nautilus-mime-actions.c',
