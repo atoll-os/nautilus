@@ -12,13 +12,18 @@ one there is done by hand, not by an agent.
 | window: Add a selection mode for narrow windows | Atoll | carried |
 | window-slot: Don't drop the mount lookup twice | Atoll | carried, a bug of upstream's |
 | tests: Wait for the bookmarks to be saved | Atoll | carried, a bug of upstream's |
+| application: Expect other windows than our own | Atoll | carried |
+| file-chooser: Fit in a narrow window and touch | Atoll | carried |
+| files-view: Ask for a folder in our own chooser | Atoll | carried |
+| menu-sheet: Leave out what the bar has | Atoll | carried |
+| window: Shrink long labels in the selection bar | Atoll | carried |
 | Update German translation | Atoll | carried |
 | docs: Describe Atoll's changes | Atoll | stays here |
 
 What they change and why is in [docs/atoll-mobile.md](docs/atoll-mobile.md).
 
-`meson test` covers the selection by touch, also when files come and go under the finger, the columns of a narrow list
-(`test-files-view`, `/view/touch`) and the sheet (`test-menu-sheet`).
+`meson test` covers the selection by touch, also when files come and go under the finger, the columns of a narrow list,
+taps in the file chooser and the folder for "Move to…" (`test-files-view`, `/view/touch`) and the sheet (`test-menu-sheet`).
 
 ## No Priel
 

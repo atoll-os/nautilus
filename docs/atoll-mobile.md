@@ -26,9 +26,19 @@ Sorted by how much it matters:
 | A long press selects a file and starts selection mode. Dragging on selects a range and scrolls at the edges; a tap adds or removes a file | "Select Items" in the menu |
 | The header shows the number of files, with Cancel and Select All | Escape, Ctrl+A |
 | A bar at the bottom has Share, Copy, Move, Trash and More; in the trash Restore, Delete and More | the shortcuts |
-| More is the context menu as a sheet with high rows | right click, menu key |
+| More is the context menu as a sheet with high rows, without what the bar has | right click, menu key |
 | The list has one column with size and date below the name | - |
 | The dialog about a file that exists has its buttons below each other at the bottom | - |
+
+In the file chooser, which other apps open too:
+
+| Change | Second way |
+| --- | --- |
+| A bar at the top says what the app wants, and has Cancel | Escape |
+| A tap opens a folder. If the app wants one file, a tap on it is the answer; the Select button only shows when a file is selected another way | Enter |
+| If the app wants several files, a tap adds or removes one, a long press and dragging selects a range. Folders are never part of it and still open. The button counts: "Open (3)" | Ctrl and Shift with a keyboard |
+| When saving, a tap on a file only takes over its name | - |
+| Copy, Move and Extract to… ask for the folder here, and end with "Copy", "Move" or "Extract". Before, GTK showed its own dialog, which is wider than a phone | - |
 
 Copy and Move ask for a folder, as "Copy to…" and "Move to…" did before; the clipboard is in More. Trash can be undone,
 and deleting from the trash asks first: nothing deletes files faster than before.
@@ -45,7 +55,7 @@ down, the range stays with the files it had, and a tap on a place where another 
 ## Known limits
 
 - Held sideways, a phone gets the layout for wide windows, with its double tap.
-- At 150 % text size "Verschieben" is cut in the bar. The icon and the name for a screen reader stay.
+- At 150 % text size a long word in the bar gets smaller, down to 70 %, so that it still fits.
 - A long press no longer opens the context menu of a file in a narrow window; it is in More.
 - The header's buttons are 34 px, as everywhere in Files.
 - The menu "⋮" is still a popover.
