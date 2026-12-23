@@ -82,6 +82,8 @@ void     nautilus_window_slot_set_active                   (NautilusWindowSlot *
 gboolean nautilus_window_slot_get_narrow                   (NautilusWindowSlot *self);
 void     nautilus_window_slot_set_narrow                   (NautilusWindowSlot *self,
                                                             gboolean            narrow);
+gboolean nautilus_window_slot_get_selection_mode           (NautilusWindowSlot *self);
+void     nautilus_window_slot_cancel_selection_mode        (NautilusWindowSlot *self);
 
 gboolean nautilus_window_slot_get_loading                  (NautilusWindowSlot *slot);
 

@@ -53,10 +53,24 @@ struct _NautilusListBasePrivate
     gboolean single_click_mode;
 
     gboolean activate_on_release;
+    gboolean toggle_on_release;
     gboolean deny_background_click;
     NautilusFile *pressed_file;
 
     gboolean narrow;
+    gboolean selection_mode;
+
+    /* Selecting a range by dragging a finger over the items */
+    GtkGesture *touch_long_press;
+    GtkGesture *touch_drag;
+    NautilusFile *touch_file;
+    GtkBitset *drag_base;
+    guint drag_anchor;
+    guint drag_current;
+    gboolean drag_selects;
+    graphene_point_t drag_point;
+    guint drag_scroll_tick_id;
+    gint64 drag_scroll_time;
 
     GdkDragAction drag_item_action;
     GdkDragAction drag_view_action;
@@ -87,6 +101,7 @@ enum
     PROP_ICON_SIZE,
     PROP_MODEL,
     PROP_NARROW,
+    PROP_SELECTION_MODE,
     PROP_SORT_STATE,
     N_PROPS
 };
@@ -258,6 +273,177 @@ get_cell_file (NautilusViewCell *cell)
     return item != NULL ? nautilus_view_item_get_file (item) : NULL;
 }
 
+static gboolean
+can_select_many (NautilusListBase *self)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    return priv->model != NULL &&
+           !nautilus_view_model_get_single_selection (priv->model) &&
+           nautilus_list_base_get_view_info (self).view_id != NAUTILUS_VIEW_NETWORK_ID;
+}
+
+static guint
+find_position_of_file (NautilusListBase *self,
+                       NautilusFile     *file)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+    guint n_items = g_list_model_get_n_items (G_LIST_MODEL (priv->model));
+
+    for (guint i = 0; i < n_items; i++)
+    {
+        g_autoptr (NautilusViewItem) item = get_view_item (G_LIST_MODEL (priv->model), i);
+
+        if (nautilus_view_item_get_file (item) == file)
+        {
+            return i;
+        }
+    }
+
+    return GTK_INVALID_LIST_POSITION;
+}
+
+static gboolean
+selection_is_empty (NautilusListBase *self)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+    g_autoptr (GtkBitset) selection = gtk_selection_model_get_selection (GTK_SELECTION_MODEL (priv->model));
+
+    return gtk_bitset_is_empty (selection);
+}
+
+static void
+stop_drag_scroll (NautilusListBase *self)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    if (priv->drag_scroll_tick_id != 0)
+    {
+        gtk_widget_remove_tick_callback (GTK_WIDGET (self), priv->drag_scroll_tick_id);
+        priv->drag_scroll_tick_id = 0;
+    }
+}
+
+/**
+ * nautilus_list_base_drag_select_begin:
+ * @self: a `NautilusListBase` instance
+ * @file: the file which was touched
+ *
+ * Start selecting a range of items at @file, in selection mode. The range
+ * deselects if selection mode was already on and @file was selected.
+ *
+ * Views reuse their cells, and files come and go, so this takes the touched file
+ * and not a position or a cell.
+ *
+ * Returns: %FALSE if @file is not in the view anymore. Nothing changes then.
+ */
+gboolean
+nautilus_list_base_drag_select_begin (NautilusListBase *self,
+                                      NautilusFile     *file)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+    guint position;
+    g_autoptr (GtkBitset) selection = NULL;
+
+    if (!can_select_many (self))
+    {
+        return FALSE;
+    }
+
+    position = find_position_of_file (self, file);
+    if (position == GTK_INVALID_LIST_POSITION)
+    {
+        return FALSE;
+    }
+
+    g_clear_pointer (&priv->drag_base, gtk_bitset_unref);
+
+    if (priv->selection_mode)
+    {
+        selection = gtk_selection_model_get_selection (GTK_SELECTION_MODEL (priv->model));
+        priv->drag_base = gtk_bitset_copy (selection);
+        priv->drag_selects = !gtk_bitset_contains (selection, position);
+    }
+    else
+    {
+        priv->drag_base = gtk_bitset_new_empty ();
+        priv->drag_selects = TRUE;
+    }
+
+    priv->drag_anchor = position;
+    priv->drag_current = GTK_INVALID_LIST_POSITION;
+    nautilus_list_base_drag_select_update (self, position);
+    nautilus_list_base_set_selection_mode (self, TRUE);
+
+    return TRUE;
+}
+
+/**
+ * nautilus_list_base_drag_select_update:
+ * @self: a `NautilusListBase` instance
+ * @position: the position the finger is at now
+ *
+ * Extend the range to @position. Items which are not in the range anymore go
+ * back to what they were before.
+ */
+void
+nautilus_list_base_drag_select_update (NautilusListBase *self,
+                                       guint             position)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+    g_autoptr (GtkBitset) selected = NULL;
+    g_autoptr (GtkBitset) mask = NULL;
+    guint first, last;
+
+    if (priv->drag_base == NULL || position == priv->drag_current)
+    {
+        return;
+    }
+
+    priv->drag_current = position;
+    first = MIN (priv->drag_anchor, position);
+    last = MAX (priv->drag_anchor, position);
+
+    selected = gtk_bitset_copy (priv->drag_base);
+    if (priv->drag_selects)
+    {
+        gtk_bitset_add_range_closed (selected, first, last);
+    }
+    else
+    {
+        gtk_bitset_remove_range_closed (selected, first, last);
+    }
+
+    mask = gtk_bitset_new_range (0, g_list_model_get_n_items (G_LIST_MODEL (priv->model)));
+    gtk_selection_model_set_selection (GTK_SELECTION_MODEL (priv->model), selected, mask);
+}
+
+/**
+ * nautilus_list_base_drag_select_end:
+ * @self: a `NautilusListBase` instance
+ *
+ * Keep the selection as it is. Selection mode ends if nothing is left selected.
+ */
+void
+nautilus_list_base_drag_select_end (NautilusListBase *self)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    stop_drag_scroll (self);
+
+    if (priv->drag_base == NULL)
+    {
+        return;
+    }
+
+    g_clear_pointer (&priv->drag_base, gtk_bitset_unref);
+
+    if (selection_is_empty (self))
+    {
+        nautilus_list_base_set_selection_mode (self, FALSE);
+    }
+}
+
 /**
  * nautilus_list_base_press_file:
  * @self: a `NautilusListBase` instance
@@ -293,6 +479,231 @@ nautilus_list_base_release_file (NautilusListBase *self,
 }
 
 static void
+toggle_position (NautilusListBase *self,
+                 guint             position)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+    GtkSelectionModel *model = GTK_SELECTION_MODEL (priv->model);
+
+    if (!gtk_selection_model_is_selected (model, position))
+    {
+        gtk_selection_model_select_item (model, position, FALSE);
+        return;
+    }
+
+    gtk_selection_model_unselect_item (model, position);
+    if (selection_is_empty (self))
+    {
+        nautilus_list_base_set_selection_mode (self, FALSE);
+    }
+}
+
+static void
+on_model_items_changed (NautilusListBase *self,
+                        guint             position,
+                        guint             removed,
+                        guint             added)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+    gboolean was_dragging = (priv->drag_base != NULL);
+
+    /* The range is made of positions, which mean other files now. */
+    nautilus_list_base_drag_select_end (self);
+
+    /* The last selected file was moved away or put into the trash */
+    if (priv->selection_mode && !was_dragging && removed > 0 && selection_is_empty (self))
+    {
+        nautilus_list_base_set_selection_mode (self, FALSE);
+    }
+}
+
+static NautilusViewCell *
+pick_cell (NautilusListBase *self,
+           double            x,
+           double            y)
+{
+    GtkWidget *widget = gtk_widget_pick (GTK_WIDGET (self), x, y, GTK_PICK_DEFAULT);
+
+    while (widget != NULL && widget != GTK_WIDGET (self))
+    {
+        if (NAUTILUS_IS_VIEW_CELL (widget))
+        {
+            return NAUTILUS_VIEW_CELL (widget);
+        }
+        widget = gtk_widget_get_parent (widget);
+    }
+
+    return NULL;
+}
+
+static void
+drag_select_at_point (NautilusListBase *self)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+    double height = gtk_widget_get_height (GTK_WIDGET (self));
+    NautilusViewCell *cell = pick_cell (self, priv->drag_point.x,
+                                        CLAMP (priv->drag_point.y, 0, height - 1));
+
+    if (cell != NULL)
+    {
+        nautilus_list_base_drag_select_update (self, nautilus_view_cell_get_position (cell));
+    }
+}
+
+#define TOUCH_GAP 16.0
+#define DRAG_SCROLL_EDGE 64.0
+#define DRAG_SCROLL_SPEED 900.0 /* px/s, right at the edge and beyond */
+
+static double
+get_drag_scroll_speed (NautilusListBase *self)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+    double height = gtk_widget_get_height (GTK_WIDGET (self));
+    double y = priv->drag_point.y;
+
+    if (y < DRAG_SCROLL_EDGE)
+    {
+        return -DRAG_SCROLL_SPEED * MIN (1.0, (DRAG_SCROLL_EDGE - y) / DRAG_SCROLL_EDGE);
+    }
+    else if (y > height - DRAG_SCROLL_EDGE)
+    {
+        return DRAG_SCROLL_SPEED * MIN (1.0, (y - height + DRAG_SCROLL_EDGE) / DRAG_SCROLL_EDGE);
+    }
+
+    return 0.0;
+}
+
+static gboolean
+drag_scroll_tick (GtkWidget     *widget,
+                  GdkFrameClock *clock,
+                  gpointer       user_data)
+{
+    NautilusListBase *self = NAUTILUS_LIST_BASE (widget);
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+    GtkAdjustment *adjustment = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (priv->scrolled_window));
+    gint64 now = gdk_frame_clock_get_frame_time (clock);
+    double seconds = (now - priv->drag_scroll_time) / (double) G_USEC_PER_SEC;
+
+    priv->drag_scroll_time = now;
+    gtk_adjustment_set_value (adjustment,
+                              gtk_adjustment_get_value (adjustment) +
+                              get_drag_scroll_speed (self) * MIN (seconds, 0.1));
+    drag_select_at_point (self);
+
+    return G_SOURCE_CONTINUE;
+}
+
+/* A finger which lands in the gap between two items means one of them. */
+static NautilusViewCell *
+pick_cell_near (NautilusListBase *self,
+                double            x,
+                double            y)
+{
+    const double offsets[][2] =
+    {
+        { 0, 0 }, { 0, -TOUCH_GAP }, { 0, TOUCH_GAP }, { -TOUCH_GAP, 0 }, { TOUCH_GAP, 0 },
+    };
+
+    for (guint i = 0; i < G_N_ELEMENTS (offsets); i++)
+    {
+        NautilusViewCell *cell = pick_cell (self, x + offsets[i][0], y + offsets[i][1]);
+
+        if (cell != NULL)
+        {
+            return cell;
+        }
+    }
+
+    return NULL;
+}
+
+static void
+on_touch_drag_begin (GtkGestureDrag *gesture,
+                     double          x,
+                     double          y,
+                     gpointer        user_data)
+{
+    NautilusListBase *self = user_data;
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+    NautilusViewCell *cell = priv->narrow ? pick_cell_near (self, x, y) : NULL;
+    NautilusFile *file = cell != NULL ? get_cell_file (cell) : NULL;
+
+    g_set_object (&priv->touch_file, file);
+    graphene_point_init (&priv->drag_point, x, y);
+}
+
+static void
+on_touch_long_press (GtkGestureLongPress *gesture,
+                     double               x,
+                     double               y,
+                     gpointer             user_data)
+{
+    NautilusListBase *self = user_data;
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    if (priv->touch_file != NULL &&
+        nautilus_list_base_drag_select_begin (self, priv->touch_file))
+    {
+        /* From here on the finger selects, it doesn't scroll. */
+        gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+    }
+}
+
+static void
+on_touch_drag_update (GtkGestureDrag *gesture,
+                      double          offset_x,
+                      double          offset_y,
+                      gpointer        user_data)
+{
+    NautilusListBase *self = user_data;
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+    double start_x, start_y;
+
+    if (priv->drag_base == NULL)
+    {
+        return;
+    }
+
+    gtk_gesture_drag_get_start_point (gesture, &start_x, &start_y);
+    graphene_point_init (&priv->drag_point, start_x + offset_x, start_y + offset_y);
+    drag_select_at_point (self);
+
+    if (get_drag_scroll_speed (self) == 0.0)
+    {
+        stop_drag_scroll (self);
+    }
+    else if (priv->drag_scroll_tick_id == 0 &&
+             gtk_drag_check_threshold (GTK_WIDGET (self), start_x, start_y,
+                                       priv->drag_point.x, priv->drag_point.y))
+    {
+        priv->drag_scroll_time = gdk_frame_clock_get_frame_time (gtk_widget_get_frame_clock (GTK_WIDGET (self)));
+        priv->drag_scroll_tick_id = gtk_widget_add_tick_callback (GTK_WIDGET (self), drag_scroll_tick,
+                                                                  NULL, NULL);
+    }
+}
+
+static void
+on_touch_drag_end (GtkGestureDrag *gesture,
+                   double          offset_x,
+                   double          offset_y,
+                   gpointer        user_data)
+{
+    NautilusListBase *self = user_data;
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    g_clear_object (&priv->touch_file);
+    nautilus_list_base_drag_select_end (self);
+}
+
+static void
+on_touch_drag_cancel (GtkGesture       *gesture,
+                      GdkEventSequence *sequence,
+                      gpointer          user_data)
+{
+    on_touch_drag_end (GTK_GESTURE_DRAG (gesture), 0, 0, user_data);
+}
+
+static void
 on_item_click_pressed (GtkGestureClick *gesture,
                        gint             n_press,
                        gdouble          x,
@@ -322,12 +733,21 @@ on_item_click_pressed (GtkGestureClick *gesture,
     /* Before anything else, store event state to be read by other handlers. */
     nautilus_list_base_press_file (self, get_cell_file (cell));
     priv->deny_background_click = TRUE;
+    priv->toggle_on_release = (priv->selection_mode &&
+                               button == GDK_BUTTON_PRIMARY &&
+                               !selection_mode);
     priv->activate_on_release = (single_click &&
+                                 !priv->selection_mode &&
                                  button == GDK_BUTTON_PRIMARY &&
                                  n_press == 1 &&
                                  !selection_mode);
 
     rubberband_set_state (self, FALSE);
+
+    if (priv->toggle_on_release)
+    {
+        return;
+    }
 
     /* It's safe to claim event sequence on press in the following cases because
      * they don't interfere with touch scrolling. */
@@ -379,7 +799,16 @@ on_item_click_released (GtkGestureClick *gesture,
 
     gboolean same_file = nautilus_list_base_release_file (self, get_cell_file (cell));
 
-    if (priv->activate_on_release && same_file)
+    if (priv->toggle_on_release)
+    {
+        if (same_file)
+        {
+            toggle_position (self, nautilus_view_cell_get_position (cell));
+        }
+        /* GtkListBase would select this item only. */
+        gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+    }
+    else if (priv->activate_on_release && same_file)
     {
         NautilusViewModel *model;
         guint i = nautilus_view_cell_get_position (cell);
@@ -443,7 +872,7 @@ on_view_click_pressed (GtkGestureClick *gesture,
     modifiers = gtk_event_controller_get_current_event_state (GTK_EVENT_CONTROLLER (gesture));
     button = gtk_gesture_single_get_current_button (GTK_GESTURE_SINGLE (gesture));
     selection_mode = (modifiers & (GDK_CONTROL_MASK | GDK_SHIFT_MASK));
-    if (!selection_mode && button != GDK_BUTTON_SECONDARY)
+    if (!selection_mode && !priv->selection_mode && button != GDK_BUTTON_SECONDARY)
     {
         gtk_selection_model_unselect_all (GTK_SELECTION_MODEL (priv->model));
     }
@@ -466,6 +895,14 @@ on_item_longpress_pressed (GtkGestureLongPress *gesture,
     /* In a UI interaction, assure cell is bound to a listbase. */
     g_return_if_fail (self != NULL);
 
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    if (priv->narrow && can_select_many (self))
+    {
+        /* See on_touch_long_press() */
+        return;
+    }
+
     open_context_menu_on_press (self, cell, x, y);
     gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_CLAIMED);
 }
@@ -486,6 +923,12 @@ on_item_drag_prepare (GtkDragSource *source,
     }
 
     NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    if (priv->narrow && is_touch_event (GTK_EVENT_CONTROLLER (source)))
+    {
+        /* There is hardly a place to drop on, and dragging selects. */
+        return NULL;
+    }
 
     g_autoptr (GtkBitset) selection = NULL;
     g_autolist (NautilusFile) selected_files = NULL;
@@ -943,6 +1386,7 @@ setup_cell_common (GObject          *listitem,
     expression = gtk_property_expression_new (GTK_TYPE_TREE_LIST_ROW, expression, "item");
     gtk_expression_bind (expression, cell, "item", listitem);
     g_object_bind_property (listitem, "position", cell, "position", G_BINDING_SYNC_CREATE);
+    g_object_bind_property (listitem, "selected", cell, "selected", G_BINDING_SYNC_CREATE);
 
     controller = GTK_EVENT_CONTROLLER (gtk_gesture_click_new ());
     gtk_widget_add_controller (GTK_WIDGET (cell), controller);
@@ -1001,8 +1445,14 @@ base_setup_directory (NautilusListBase  *self,
 {
     NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
 
-    g_clear_object (&priv->directory_as_file);
+    g_autoptr (NautilusFile) old_directory_as_file = g_steal_pointer (&priv->directory_as_file);
+
     priv->directory_as_file = nautilus_directory_get_corresponding_file (directory);
+
+    if (old_directory_as_file != NULL && old_directory_as_file != priv->directory_as_file)
+    {
+        nautilus_list_base_set_selection_mode (self, FALSE);
+    }
 
     /* Temporary workaround */
     rubberband_set_state (self, TRUE);
@@ -1131,8 +1581,15 @@ nautilus_list_base_dispose (GObject *object)
     NautilusListBase *self = NAUTILUS_LIST_BASE (object);
     NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
 
+    stop_drag_scroll (self);
+    g_clear_pointer (&priv->drag_base, gtk_bitset_unref);
     g_clear_object (&priv->pressed_file);
+    g_clear_object (&priv->touch_file);
     g_clear_object (&priv->directory_as_file);
+    if (priv->model != NULL)
+    {
+        g_signal_handlers_disconnect_by_func (priv->model, on_model_items_changed, self);
+    }
     g_clear_object (&priv->model);
     g_clear_handle_id (&priv->hover_timer_id, g_source_remove);
     g_clear_handle_id (&priv->scroll_timeout_id, g_source_remove);
@@ -1277,6 +1734,12 @@ nautilus_list_base_get_property (GObject    *object,
         }
         break;
 
+        case PROP_SELECTION_MODE:
+        {
+            g_value_set_boolean (value, nautilus_list_base_get_selection_mode (self));
+        }
+        break;
+
         case PROP_SORT_STATE:
         {
             g_value_take_variant (value, nautilus_list_base_get_sort_state (self));
@@ -1303,13 +1766,31 @@ nautilus_list_base_set_property (GObject      *object,
     {
         case PROP_MODEL:
         {
+            NautilusViewModel *old_model = priv->model;
+
+            if (old_model != NULL)
+            {
+                g_signal_handlers_disconnect_by_func (old_model, on_model_items_changed, self);
+            }
             g_set_object (&priv->model, g_value_get_object (value));
+            if (priv->model != NULL)
+            {
+                g_signal_connect_object (priv->model, "items-changed",
+                                         G_CALLBACK (on_model_items_changed), self,
+                                         G_CONNECT_SWAPPED);
+            }
         }
         break;
 
         case PROP_NARROW:
         {
             nautilus_list_base_set_narrow (self, g_value_get_boolean (value));
+        }
+        break;
+
+        case PROP_SELECTION_MODE:
+        {
+            nautilus_list_base_set_selection_mode (self, g_value_get_boolean (value));
         }
         break;
 
@@ -1353,11 +1834,15 @@ nautilus_list_base_class_init (NautilusListBaseClass *klass)
     properties[PROP_MODEL] = g_param_spec_object ("model", NULL, NULL,
                                                   NAUTILUS_TYPE_VIEW_MODEL,
                                                   G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-    /* Whether the view is as narrow as a phone. A tap then opens, as it does
-     * on phones. */
+    /* Whether the view is as narrow as a phone. Touch then works the way it does
+     * on phones: a tap opens, a long press starts selection mode. */
     properties[PROP_NARROW] = g_param_spec_boolean ("narrow", NULL, NULL,
                                                     FALSE,
                                                     G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
+    /* Whether clicking an item adds it to the selection or removes it. */
+    properties[PROP_SELECTION_MODE] = g_param_spec_boolean ("selection-mode", NULL, NULL,
+                                                            FALSE,
+                                                            G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
     properties[PROP_SORT_STATE] = g_param_spec_variant ("sort-state", NULL, NULL,
                                                         G_VARIANT_TYPE ("(sb)"),
                                                         NULL,
@@ -1460,6 +1945,25 @@ nautilus_list_base_setup_gestures (NautilusListBase *self)
     g_signal_connect (controller, "pressed",
                       G_CALLBACK (on_view_click_pressed), self);
 
+    /* These are on the view and not on the cells, because cells go away while
+     * the view scrolls under the finger. A long press gesture ends as soon as the
+     * finger moves, thus the second gesture in the group. */
+    priv->touch_drag = gtk_gesture_drag_new ();
+    gtk_gesture_single_set_touch_only (GTK_GESTURE_SINGLE (priv->touch_drag), TRUE);
+    gtk_event_controller_set_propagation_phase (GTK_EVENT_CONTROLLER (priv->touch_drag), GTK_PHASE_CAPTURE);
+    g_signal_connect (priv->touch_drag, "drag-begin", G_CALLBACK (on_touch_drag_begin), self);
+    g_signal_connect (priv->touch_drag, "drag-update", G_CALLBACK (on_touch_drag_update), self);
+    g_signal_connect (priv->touch_drag, "drag-end", G_CALLBACK (on_touch_drag_end), self);
+    g_signal_connect (priv->touch_drag, "cancel", G_CALLBACK (on_touch_drag_cancel), self);
+    gtk_widget_add_controller (GTK_WIDGET (self), GTK_EVENT_CONTROLLER (priv->touch_drag));
+
+    priv->touch_long_press = gtk_gesture_long_press_new ();
+    gtk_gesture_single_set_touch_only (GTK_GESTURE_SINGLE (priv->touch_long_press), TRUE);
+    gtk_event_controller_set_propagation_phase (GTK_EVENT_CONTROLLER (priv->touch_long_press), GTK_PHASE_CAPTURE);
+    g_signal_connect (priv->touch_long_press, "pressed", G_CALLBACK (on_touch_long_press), self);
+    gtk_widget_add_controller (GTK_WIDGET (self), GTK_EVENT_CONTROLLER (priv->touch_long_press));
+    gtk_gesture_group (priv->touch_drag, priv->touch_long_press);
+
     /* TODO: Implement GDK_ACTION_ASK */
     drop_target = gtk_drop_target_new (G_TYPE_INVALID, GDK_ACTION_ALL);
     gtk_drop_target_set_preload (drop_target, TRUE);
@@ -1502,6 +2006,41 @@ nautilus_list_base_set_narrow (NautilusListBase *self,
         gtk_widget_remove_css_class (GTK_WIDGET (self), "narrow");
     }
     g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_NARROW]);
+}
+
+gboolean
+nautilus_list_base_get_selection_mode (NautilusListBase *self)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    return priv->selection_mode;
+}
+
+/**
+ * nautilus_list_base_set_selection_mode:
+ * @self: a `NautilusListBase` instance
+ * @selection_mode: whether to be in selection mode
+ *
+ * The selection itself doesn't change.
+ */
+void
+nautilus_list_base_set_selection_mode (NautilusListBase *self,
+                                       gboolean          selection_mode)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    if (priv->selection_mode == selection_mode)
+    {
+        return;
+    }
+
+    priv->selection_mode = selection_mode;
+    if (!selection_mode)
+    {
+        stop_drag_scroll (self);
+        g_clear_pointer (&priv->drag_base, gtk_bitset_unref);
+    }
+    g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_SELECTION_MODE]);
 }
 
 void

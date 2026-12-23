@@ -52,13 +52,21 @@ struct _NautilusListBaseClass
 };
 
 void nautilus_list_base_disable_dnd (NautilusListBase *self);
+gboolean nautilus_list_base_drag_select_begin (NautilusListBase *self,
+                                               NautilusFile     *file);
+void nautilus_list_base_drag_select_end (NautilusListBase *self);
+void nautilus_list_base_drag_select_update (NautilusListBase *self,
+                                            guint             position);
 gboolean nautilus_list_base_get_narrow (NautilusListBase *self);
+gboolean nautilus_list_base_get_selection_mode (NautilusListBase *self);
 void nautilus_list_base_press_file (NautilusListBase *self,
                                     NautilusFile     *file);
 gboolean nautilus_list_base_release_file (NautilusListBase *self,
                                           NautilusFile     *file);
 void nautilus_list_base_set_narrow (NautilusListBase *self,
                                     gboolean          narrow);
+void nautilus_list_base_set_selection_mode (NautilusListBase *self,
+                                            gboolean          selection_mode);
 NautilusViewItem *nautilus_list_base_get_backing_item (NautilusListBase *self);
 GtkWidget *nautilus_list_base_get_selected_item_ui (NautilusListBase  *self);
 GVariant *nautilus_list_base_get_sort_state        (NautilusListBase  *self);

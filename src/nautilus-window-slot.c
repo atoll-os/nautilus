@@ -64,6 +64,7 @@ enum
     PROP_SEARCH_VISIBLE,
     PROP_SEARCH_GLOBAL,
     PROP_SELECTION,
+    PROP_SELECTION_MODE,
     PROP_LOCATION,
     PROP_TOOLTIP,
     PROP_ALLOW_STOP,
@@ -90,6 +91,7 @@ struct _NautilusWindowSlot
     gboolean active : 1;
     guint loading : 1;
     gboolean narrow;
+    gboolean selection_mode;
 
     GtkWidget *stack;
     GtkWidget *vbox;
@@ -578,7 +580,34 @@ nautilus_window_slot_set_narrow (NautilusWindowSlot *self,
     }
 
     self->narrow = narrow;
+    if (!narrow)
+    {
+        /* Only narrow windows have the ways out of it. */
+        g_object_set (self, "selection-mode", FALSE, NULL);
+    }
     g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_NARROW]);
+}
+
+gboolean
+nautilus_window_slot_get_selection_mode (NautilusWindowSlot *self)
+{
+    return self->selection_mode;
+}
+
+/**
+ * nautilus_window_slot_cancel_selection_mode:
+ * @self: a #NautilusWindowSlot
+ *
+ * Leave selection mode with nothing selected.
+ */
+void
+nautilus_window_slot_cancel_selection_mode (NautilusWindowSlot *self)
+{
+    if (self->selection_mode)
+    {
+        nautilus_files_view_set_selection (self->content_view, NULL, NAUTILUS_SELECTION_SOURCE_MANUAL);
+        g_object_set (self, "selection-mode", FALSE, NULL);
+    }
 }
 
 gboolean
@@ -593,6 +622,17 @@ nautilus_window_slot_handle_event (NautilusWindowSlot    *self,
     retval = FALSE;
     action = g_action_map_lookup_action (G_ACTION_MAP (self->slot_action_group),
                                          "search-visible");
+
+    if (self->selection_mode)
+    {
+        /* The search bar can't be seen, so typing doesn't start a search. */
+        if (keyval == GDK_KEY_Escape)
+        {
+            nautilus_window_slot_cancel_selection_mode (self);
+            return GDK_EVENT_STOP;
+        }
+        return GDK_EVENT_PROPAGATE;
+    }
 
     if (keyval == GDK_KEY_Escape ||
         keyval == GDK_KEY_BackSpace)
@@ -704,6 +744,18 @@ nautilus_window_slot_set_property (GObject      *object,
         }
         break;
 
+        case PROP_SELECTION_MODE:
+        {
+            gboolean selection_mode = g_value_get_boolean (value);
+
+            if (self->selection_mode != selection_mode)
+            {
+                self->selection_mode = selection_mode;
+                g_object_notify_by_pspec (object, pspec);
+            }
+        }
+        break;
+
         case PROP_SEARCH_VISIBLE:
         {
             nautilus_window_slot_set_search_visible (self, g_value_get_boolean (value));
@@ -792,6 +844,12 @@ nautilus_window_slot_get_property (GObject    *object,
         case PROP_NARROW:
         {
             g_value_set_boolean (value, self->narrow);
+        }
+        break;
+
+        case PROP_SELECTION_MODE:
+        {
+            g_value_set_boolean (value, self->selection_mode);
         }
         break;
 
@@ -972,6 +1030,12 @@ action_back (GSimpleAction *action,
              gpointer       user_data)
 {
     NautilusWindowSlot *self = NAUTILUS_WINDOW_SLOT (user_data);
+
+    if (self->selection_mode)
+    {
+        nautilus_window_slot_cancel_selection_mode (self);
+        return;
+    }
 
     nautilus_window_slot_navigate (self, -1);
 }
@@ -2700,6 +2764,17 @@ nautilus_window_slot_class_init (NautilusWindowSlotClass *klass)
      */
     properties[PROP_NARROW] =
         g_param_spec_boolean ("narrow", NULL, NULL,
+                              FALSE,
+                              G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
+
+    /**
+     * NautilusWindowSlot:selection-mode:
+     *
+     * Whether clicking a file selects it in addition to the others. Only narrow
+     * windows have the header and the actions which go with this.
+     */
+    properties[PROP_SELECTION_MODE] =
+        g_param_spec_boolean ("selection-mode", NULL, NULL,
                               FALSE,
                               G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
 

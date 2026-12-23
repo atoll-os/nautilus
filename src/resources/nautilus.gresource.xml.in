@@ -65,7 +65,9 @@
     <file preprocess="xml-stripblanks">icons/scalable/actions/image-print-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/info-outline-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/nautilus-file-chooser-options-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/nautilus-folder-move-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/nautilus-folder-search-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/nautilus-share-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/nautilus-search-filters-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/network-computer-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/paper-symbolic.svg</file>

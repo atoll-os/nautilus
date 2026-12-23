@@ -288,6 +288,15 @@
   padding: 12px;
 }
 
+/* The views have a gray accent color, but the check marks need to stand out. An
+ * empty one has a background as it can be on top of a thumbnail. */
+.nautilus-view-cell checkbutton.selection-mode check:not(:checked) {
+  background-color: color-mix(in srgb, var(--view-bg-color) 80%, transparent);
+}
+.nautilus-view-cell checkbutton.selection-mode check:checked {
+  background-color: @accent_bg_color;
+}
+
 /* Both views */
 .nautilus-network-view:drop(active),
 .nautilus-list-view:drop(active),
@@ -418,4 +427,15 @@ rubberband {
 /* Buttons which are stacked for thumbs on narrow screens */
 .touch-buttons button {
   min-height: 38px;
+}
+
+/* The actions for the selected files on narrow screens */
+.nautilus-selection-bar {
+  padding: 3px;
+  border-spacing: 0px;
+}
+.nautilus-selection-bar button {
+  min-height: 42px;
+  min-width: 44px;
+  padding: 3px 2px;
 }
