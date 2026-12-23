@@ -1603,6 +1603,61 @@ test_tap_answers_app (void)
     test_clear_tmp_dir ();
 }
 
+static NautilusFileChooser *
+find_folder_chooser (GtkWindow *parent)
+{
+    GListModel *toplevels = gtk_window_get_toplevels ();
+
+    for (guint i = 0; i < g_list_model_get_n_items (toplevels); i++)
+    {
+        g_autoptr (GtkWindow) window = g_list_model_get_item (toplevels, i);
+
+        if (NAUTILUS_IS_FILE_CHOOSER (window) && gtk_window_get_transient_for (window) == parent)
+        {
+            return NAUTILUS_FILE_CHOOSER (window);
+        }
+    }
+
+    return NULL;
+}
+
+/* In a narrow window the folder for "Move to…" is asked for in our chooser. */
+static void
+test_move_to_in_narrow_window (void)
+{
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    NautilusFile *files[10];
+    g_autoptr (NautilusFilesView) files_view = create_narrow_view (NAUTILUS_VIEW_GRID_ID, &slot, files);
+    GtkSelectionModel *model = GTK_SELECTION_MODEL (nautilus_files_view_get_private_model (files_view));
+    g_autoptr (GFile) old_location = nautilus_file_get_location (files[0]);
+    g_autoptr (GFile) folder = g_file_new_build_filename (test_get_tmp_dir (), "a_folder", NULL);
+    g_autoptr (GFile) new_location = g_file_get_child (folder, "touch_test_0");
+    GtkWindow *window = GTK_WINDOW (gtk_window_new ());
+
+    g_assert_true (g_file_make_directory (folder, NULL, NULL));
+    gtk_window_set_child (window, GTK_WIDGET (slot));
+
+    /* Leaving the chooser moves nothing */
+    gtk_selection_model_select_item (model, 0, TRUE);
+    gtk_widget_activate_action (GTK_WIDGET (files_view), "view.move-to", NULL);
+    g_assert_nonnull (find_folder_chooser (window));
+    gtk_window_close (GTK_WINDOW (find_folder_chooser (window)));
+    ITER_CONTEXT_WHILE (find_folder_chooser (window) != NULL);
+    g_assert_true (g_file_query_exists (old_location, NULL));
+
+    /* Accepting does, and only once */
+    gtk_widget_activate_action (GTK_WIDGET (files_view), "view.move-to", NULL);
+    NautilusFileChooser *chooser = find_folder_chooser (window);
+    g_assert_nonnull (chooser);
+    g_signal_emit_by_name (chooser, "accepted", &(GList){ .data = folder }, NULL);
+    ITER_CONTEXT_WHILE (find_folder_chooser (window) != NULL);
+    ITER_CONTEXT_WHILE (!g_file_query_exists (new_location, NULL));
+    g_assert_false (g_file_query_exists (old_location, NULL));
+
+    gtk_window_destroy (window);
+    clear_files (files);
+}
+
 static GtkColumnView *
 find_column_view (GtkWidget *widget)
 {
@@ -1732,6 +1787,8 @@ main (int   argc,
                      test_touch_in_chooser);
     g_test_add_func ("/view/touch/tap_answers_app",
                      test_tap_answers_app);
+    g_test_add_func ("/view/touch/move_to",
+                     test_move_to_in_narrow_window);
     g_test_add_func ("/view/touch/narrow_columns",
                      test_narrow_columns);
     g_test_add_func ("/view/actions/extract",
