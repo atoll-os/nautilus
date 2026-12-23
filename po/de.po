@@ -5870,6 +5870,69 @@ msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "Beenden"
 
+#: src/resources/ui/nautilus-window.blp
+msgid "Share"
+msgstr "Teilen"
+
+#: src/resources/ui/nautilus-window.blp
+msgid "More"
+msgstr "Mehr"
+
+#: src/resources/ui/nautilus-window.blp
+msgid "Restore"
+msgstr "Wiederherstellen"
+
+#: src/resources/ui/nautilus-window.blp
+msgid "Delete…"
+msgstr "Löschen …"
+
+#: src/nautilus-window.c
+msgid "Select Items"
+msgstr "Objekte auswählen"
+
+#: src/resources/menu/nautilus-files-view-context-menus.ui src/resources/menu/nautilus-pathbar-context-menu.ui
+msgid "Select _Items"
+msgstr "Objekte _auswählen"
+
+#: src/resources/ui/nautilus-window.blp
+msgctxt "selection action"
+msgid "Copy"
+msgstr "Kopieren"
+
+#: src/resources/ui/nautilus-window.blp
+msgctxt "selection action"
+msgid "Move"
+msgstr "Verschieben"
+
+#: src/resources/ui/nautilus-window.blp
+msgctxt "selection action"
+msgid "Trash"
+msgstr "Löschen"
+
+#: src/resources/ui/nautilus-window.blp
+msgctxt "selection action"
+msgid "Delete"
+msgstr "Löschen"
+
+#: src/nautilus-files-view.c src/nautilus-window.c
+#, c-format
+msgid "%'d Selected"
+msgid_plural "%'d Selected"
+msgstr[0] "%'d ausgewählt"
+msgstr[1] "%'d ausgewählt"
+
+#: src/resources/ui/nautilus-window.blp
+msgid "Move to Trash"
+msgstr "In den Papierkorb verschieben"
+
+#: src/resources/ui/nautilus-window.blp
+msgid "Select All"
+msgstr "Alle auswählen"
+
+#: src/nautilus-files-view.c
+msgid "Copy to Clipboard"
+msgstr "In die Zwischenablage kopieren"
+
 #~ msgid "A folder cannot be called “.”"
 #~ msgstr "Ein Ordner darf nicht ».« genannt werden"
 
