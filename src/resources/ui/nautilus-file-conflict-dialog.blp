@@ -4,10 +4,12 @@ using Adw 1;
 template $NautilusFileConflictDialog: Adw.Window {
   modal: true;
   resizable: false;
+  width-request: 300;
+  height-request: 294;
 
   content: Adw.ToolbarView {
     [top]
-    Adw.HeaderBar {
+    Adw.HeaderBar header_bar {
       show-start-title-buttons: false;
       show-end-title-buttons: false;
 
@@ -19,135 +21,172 @@ template $NautilusFileConflictDialog: Adw.Window {
       }
 
       [end]
-      Button skip_button {
-        label: _("_Skip");
-        use-underline: true;
-        clicked => $skip_button_cb() swapped;
-      }
+      Box response_box {
+        spacing: 6;
 
-      [end]
-      Button rename_button {
-        visible: false;
-        label: _("_Rename");
-        use-underline: true;
-        clicked => $rename_button_cb() swapped;
+        Button rename_button {
+          visible: false;
+          label: _("_Rename");
+          use-underline: true;
+          clicked => $rename_button_cb() swapped;
 
-        styles [
-          "suggested-action",
-        ]
-      }
+          styles [
+            "suggested-action",
+          ]
+        }
 
-      [end]
-      Button replace_button {
-        label: _("_Replace");
-        use-underline: true;
-        clicked => $replace_button_cb() swapped;
+        Button replace_button {
+          label: _("_Replace");
+          use-underline: true;
+          clicked => $replace_button_cb() swapped;
 
-        styles [
-          "suggested-action",
-        ]
+          styles [
+            "suggested-action",
+          ]
+        }
+
+        Button skip_button {
+          label: _("_Skip");
+          use-underline: true;
+          clicked => $skip_button_cb() swapped;
+        }
       }
     }
 
-    content: Box {
-      margin-top: 18;
-      margin-bottom: 18;
-      margin-start: 18;
-      margin-end: 18;
-      spacing: 12;
-      orientation: vertical;
+    [bottom]
+    Adw.Bin narrow_response_bin {
+      visible: false;
+      margin-top: 6;
+      margin-bottom: 12;
+      margin-start: 12;
+      margin-end: 12;
+    }
 
-      Label primary_label {
-        justify: center;
-        halign: center;
-        max-width-chars: 50;
-        wrap: true;
-        wrap-mode: word_char;
+    content: ScrolledWindow scrolled_window {
+      hscrollbar-policy: never;
+      propagate-natural-height: true;
+      propagate-natural-width: true;
 
-        styles [
-          "title-2",
-        ]
-      }
-
-      Label secondary_label {
-        justify: center;
-        halign: center;
-        max-width-chars: 50;
-        wrap: true;
-        wrap-mode: word_char;
-      }
-
-      Box {
-        halign: start;
-        orientation: vertical;
+      child: Box {
+        margin-top: 18;
+        margin-bottom: 18;
+        margin-start: 18;
+        margin-end: 18;
         spacing: 12;
+        orientation: vertical;
 
-        Box {
-          spacing: 12;
+        Label primary_label {
+          justify: center;
+          halign: center;
+          max-width-chars: 50;
+          wrap: true;
+          wrap-mode: word_char;
 
-          CenterBox {
-            valign: center;
-            width-request: 48;
-            height-request: 48;
+          styles [
+            "title-2",
+          ]
+        }
 
-            center-widget: $NautilusImage dest_icon {
-              valign: center;
-              size: 48;
-            };
-          }
-
-          Label dest_label {}
+        Label secondary_label {
+          justify: center;
+          halign: center;
+          max-width-chars: 50;
+          wrap: true;
+          wrap-mode: word_char;
         }
 
         Box {
+          halign: start;
+          orientation: vertical;
           spacing: 12;
-
-          CenterBox {
-            valign: center;
-            width-request: 48;
-            height-request: 48;
-
-            center-widget: $NautilusImage src_icon {
-              valign: center;
-              size: 48;
-            };
-          }
-
-          Label src_label {}
-        }
-
-        Expander expander {
-          label: _("Select a _new name for the destination");
-          use-underline: true;
-          notify::expanded => $on_expanded_notify();
 
           Box {
-            margin-top: 6;
+            spacing: 12;
 
-            styles [
-              "linked",
-            ]
+            CenterBox {
+              valign: center;
+              width-request: 48;
+              height-request: 48;
 
-            Entry entry {
-              activates-default: true;
-              hexpand: true;
-              changed => $entry_text_changed_cb();
+              center-widget: $NautilusImage dest_icon {
+                valign: center;
+                size: 48;
+              };
             }
 
-            Button {
-              label: _("R_eset");
+            Label dest_label {
+              wrap: true;
+              wrap-mode: word_char;
+              xalign: 0;
+            }
+          }
+
+          Box {
+            spacing: 12;
+
+            CenterBox {
+              valign: center;
+              width-request: 48;
+              height-request: 48;
+
+              center-widget: $NautilusImage src_icon {
+                valign: center;
+                size: 48;
+              };
+            }
+
+            Label src_label {
+              wrap: true;
+              wrap-mode: word_char;
+              xalign: 0;
+            }
+          }
+
+          Expander expander {
+            label-widget: Label {
+              label: _("Select a _new name for the destination");
               use-underline: true;
-              clicked => $reset_button_clicked_cb();
+              mnemonic-widget: expander;
+              wrap: true;
+              xalign: 0;
+            };
+
+            notify::expanded => $on_expanded_notify();
+
+            Box {
+              margin-top: 6;
+
+              styles [
+                "linked",
+              ]
+
+              Entry entry {
+                activates-default: true;
+                hexpand: true;
+                changed => $entry_text_changed_cb();
+              }
+
+              Button {
+                label: _("R_eset");
+                use-underline: true;
+                clicked => $reset_button_clicked_cb();
+              }
             }
           }
         }
-      }
 
-      CheckButton checkbox {
-        label: _("_Apply this action to all files and folders");
-        use-underline: true;
-        toggled => $checkbox_toggled_cb();
-      }
+        CheckButton checkbox {
+          toggled => $checkbox_toggled_cb();
+
+          child: Label {
+            label: _("_Apply this action to all files and folders");
+            use-underline: true;
+            mnemonic-widget: checkbox;
+            wrap: true;
+            xalign: 0;
+          };
+        }
+      };
     };
   };
 
@@ -156,5 +195,12 @@ template $NautilusFileConflictDialog: Adw.Window {
       trigger: "Escape";
       action: "action(window.close)";
     }
+  }
+
+  Adw.Breakpoint {
+    condition ("max-width: 420sp")
+
+    apply => $narrow_apply_cb(template) swapped;
+    unapply => $narrow_unapply_cb(template) swapped;
   }
 }

@@ -389,3 +389,8 @@ rubberband {
 .toolbar.no-bottom-padding {
   padding-bottom: 0px;
 }
+
+/* Buttons which are stacked for thumbs on narrow screens */
+.touch-buttons button {
+  min-height: 38px;
+}

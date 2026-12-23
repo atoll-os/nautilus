@@ -33,6 +33,8 @@
 #include "nautilus-filename-utilities.h"
 #include "nautilus-operations-ui-manager.h"
 
+#define NARROW_CONTENT_HEIGHT 440
+
 struct _NautilusFileConflictDialog
 {
     AdwWindow parent_instance;
@@ -55,6 +57,10 @@ struct _NautilusFileConflictDialog
     GtkWidget *skip_button;
     GtkWidget *rename_button;
     GtkWidget *replace_button;
+    GtkWidget *header_bar;
+    GtkWidget *response_box;
+    GtkWidget *narrow_response_bin;
+    GtkWidget *scrolled_window;
     NautilusImage *dest_icon;
     NautilusImage *src_icon;
 };
@@ -256,6 +262,56 @@ reset_button_clicked_cb (GtkButton                  *w,
                                 nautilus_filename_get_extension_char_offset (dialog->conflict_name));
 }
 
+/* The header bar is too short for all the responses on a narrow screen, so
+ * stack them below the content there. */
+static void
+set_narrow (NautilusFileConflictDialog *self,
+            gboolean                    narrow)
+{
+    g_autoptr (GtkWidget) box = g_object_ref (self->response_box);
+
+    if (narrow)
+    {
+        adw_header_bar_remove (ADW_HEADER_BAR (self->header_bar), box);
+        adw_bin_set_child (ADW_BIN (self->narrow_response_bin), box);
+    }
+    else
+    {
+        adw_bin_set_child (ADW_BIN (self->narrow_response_bin), NULL);
+        adw_header_bar_pack_end (ADW_HEADER_BAR (self->header_bar), box);
+    }
+
+    gtk_orientable_set_orientation (GTK_ORIENTABLE (box),
+                                    narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
+    gtk_widget_set_visible (self->narrow_response_bin, narrow);
+
+    /* The window asks for the height it needs at its natural width, which is
+     * too little for texts that wrap more. It can still shrink. */
+    gtk_scrolled_window_set_min_content_height (GTK_SCROLLED_WINDOW (self->scrolled_window),
+                                                narrow ? NARROW_CONTENT_HEIGHT : -1);
+
+    if (narrow)
+    {
+        gtk_widget_add_css_class (box, "touch-buttons");
+    }
+    else
+    {
+        gtk_widget_remove_css_class (box, "touch-buttons");
+    }
+}
+
+static void
+narrow_apply_cb (NautilusFileConflictDialog *self)
+{
+    set_narrow (self, TRUE);
+}
+
+static void
+narrow_unapply_cb (NautilusFileConflictDialog *self)
+{
+    set_narrow (self, FALSE);
+}
+
 static void
 nautilus_file_conflict_dialog_init (NautilusFileConflictDialog *fcd)
 {
@@ -303,6 +359,10 @@ nautilus_file_conflict_dialog_class_init (NautilusFileConflictDialogClass *klass
     gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, rename_button);
     gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, replace_button);
     gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, skip_button);
+    gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, header_bar);
+    gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, response_box);
+    gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, narrow_response_bin);
+    gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, scrolled_window);
     gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, dest_icon);
     gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, src_icon);
     gtk_widget_class_bind_template_callback (widget_class, cancel_button_cb);
@@ -313,6 +373,8 @@ nautilus_file_conflict_dialog_class_init (NautilusFileConflictDialogClass *klass
     gtk_widget_class_bind_template_callback (widget_class, on_expanded_notify);
     gtk_widget_class_bind_template_callback (widget_class, checkbox_toggled_cb);
     gtk_widget_class_bind_template_callback (widget_class, reset_button_clicked_cb);
+    gtk_widget_class_bind_template_callback (widget_class, narrow_apply_cb);
+    gtk_widget_class_bind_template_callback (widget_class, narrow_unapply_cb);
 
     G_OBJECT_CLASS (klass)->dispose = nautilus_file_conflict_dialog_dispose;
     G_OBJECT_CLASS (klass)->finalize = do_finalize;
