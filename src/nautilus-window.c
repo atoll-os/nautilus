@@ -1007,6 +1007,76 @@ update_undo_redo_menu_items (NautilusWindow               *window,
                                    G_MENU_MODEL (updated_section));
 }
 
+static char *
+toast_undo_deleted_get_narrow_label (NautilusFileUndoInfo *undo_info)
+{
+    g_autoptr (GList) files = nautilus_file_undo_info_trash_get_files (NAUTILUS_FILE_UNDO_INFO_TRASH (undo_info));
+    guint length = g_list_length (files);
+
+    if (length == 1)
+    {
+        /* Translators: a short message on phones, after moving a file there */
+        return g_strdup (_("Moved to Trash"));
+    }
+
+    /* Translators: a short message on phones, after moving %'d files there */
+    return g_strdup_printf (ngettext ("%'d moved to Trash", "%'d moved to Trash", length), length);
+}
+
+static char *
+get_narrow_destination_label (GFile *folder)
+{
+    g_autoptr (NautilusFile) file = nautilus_file_get (folder);
+
+    /* Translators: a short message on phones, after moving, copying or
+     * extracting files. %s is the folder where they are now. */
+    return g_markup_printf_escaped (_("Now in “%s”"), nautilus_file_get_display_name (file));
+}
+
+/* The title of a toast is a single line, which has hardly any room next to the
+ * button in a narrow window. There the toast shows @narrow_label, or @label if
+ * it is %NULL, in up to three lines. Screen readers get @label. */
+static AdwToast *
+create_toast (NautilusWindow *window,
+              const char     *label,
+              const char     *narrow_label)
+{
+    AdwToast *toast = adw_toast_new (label);
+
+    if (window->active_slot == NULL ||
+        !nautilus_window_slot_get_narrow (window->active_slot))
+    {
+        return toast;
+    }
+
+    GtkWidget *title = gtk_label_new (NULL);
+
+    gtk_label_set_markup (GTK_LABEL (title), narrow_label != NULL ? narrow_label : label);
+    gtk_label_set_wrap (GTK_LABEL (title), TRUE);
+    gtk_label_set_wrap_mode (GTK_LABEL (title), PANGO_WRAP_WORD_CHAR);
+    gtk_label_set_lines (GTK_LABEL (title), 3);
+    gtk_label_set_ellipsize (GTK_LABEL (title), PANGO_ELLIPSIZE_END);
+    gtk_label_set_xalign (GTK_LABEL (title), 0);
+    /* Asking for less leaves the button its room, the more so with large text. */
+    int dpi = -1;
+
+    g_object_get (gtk_widget_get_settings (GTK_WIDGET (window)), "gtk-xft-dpi", &dpi, NULL);
+    gtk_label_set_max_width_chars (GTK_LABEL (title), dpi > 96 * 1024 ? 11 * 96 * 1024 / dpi : 11);
+    gtk_widget_set_hexpand (title, TRUE);
+    gtk_widget_add_css_class (title, "heading");
+    adw_toast_set_custom_title (toast, title);
+
+    g_autofree char *text = NULL;
+
+    if (pango_parse_markup (label, -1, 0, NULL, &text, NULL, NULL))
+    {
+        gtk_accessible_announce (GTK_ACCESSIBLE (window), text,
+                                 GTK_ACCESSIBLE_ANNOUNCEMENT_PRIORITY_MEDIUM);
+    }
+
+    return toast;
+}
+
 static void
 nautilus_window_on_undo_changed (NautilusFileUndoManager *manager,
                                  NautilusWindow          *window)
@@ -1025,6 +1095,7 @@ nautilus_window_on_undo_changed (NautilusFileUndoManager *manager,
     {
         gboolean popup_toast = FALSE;
         g_autofree gchar *label = NULL;
+        g_autofree char *narrow_label = NULL;
 
         if (nautilus_file_undo_info_get_op_type (undo_info) == NAUTILUS_FILE_UNDO_OP_MOVE_TO_TRASH)
         {
@@ -1039,6 +1110,7 @@ nautilus_window_on_undo_changed (NautilusFileUndoManager *manager,
             {
                 popup_toast = TRUE;
                 label = toast_undo_deleted_get_label (undo_info);
+                narrow_label = toast_undo_deleted_get_narrow_label (undo_info);
             }
         }
         else if (nautilus_file_undo_info_get_op_type (undo_info) == NAUTILUS_FILE_UNDO_OP_STARRED)
@@ -1069,7 +1141,7 @@ nautilus_window_on_undo_changed (NautilusFileUndoManager *manager,
 
         if (popup_toast)
         {
-            toast = adw_toast_new (label);
+            toast = create_toast (window, label, narrow_label);
             adw_toast_set_button_label (toast, _("Undo"));
             adw_toast_set_action_name (toast, "win.undo");
             adw_toast_set_priority (toast, ADW_TOAST_PRIORITY_HIGH);
@@ -1101,9 +1173,13 @@ nautilus_window_show_operation_notification (NautilusWindow *window,
         return;
     }
 
-    toast = adw_toast_new (main_label);
+    g_autofree char *label = g_markup_escape_text (main_label, -1);
+    g_autofree char *narrow_label = is_current_location ?
+                                    NULL :
+                                    get_narrow_destination_label (folder_to_open);
+
+    toast = create_toast (window, label, narrow_label);
     adw_toast_set_priority (toast, ADW_TOAST_PRIORITY_HIGH);
-    adw_toast_set_use_markup (toast, FALSE);
 
     if (!is_current_location)
     {
