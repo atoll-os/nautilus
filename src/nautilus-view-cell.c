@@ -51,6 +51,28 @@ enum
 static GParamSpec *properties[N_PROPS] = { NULL, };
 
 static void
+update_available (NautilusViewCell *self)
+{
+    NautilusViewCellPrivate *priv = nautilus_view_cell_get_instance_private (self);
+    gboolean available = priv->item == NULL || priv->view == NULL ||
+                         nautilus_list_base_is_available (priv->view,
+                                                          nautilus_view_item_get_file (priv->item));
+
+    if (available)
+    {
+        gtk_widget_remove_css_class (GTK_WIDGET (self), "unavailable");
+    }
+    else
+    {
+        gtk_widget_add_css_class (GTK_WIDGET (self), "unavailable");
+    }
+
+    gtk_accessible_update_state (GTK_ACCESSIBLE (self),
+                                 GTK_ACCESSIBLE_STATE_DISABLED, !available,
+                                 -1);
+}
+
+static void
 nautilus_view_cell_get_property (GObject    *object,
                                  guint       prop_id,
                                  GValue     *value,
@@ -117,7 +139,10 @@ nautilus_view_cell_set_property (GObject      *object,
 
         case PROP_ITEM:
         {
-            g_set_object (&priv->item, g_value_get_object (value));
+            if (g_set_object (&priv->item, g_value_get_object (value)))
+            {
+                update_available (self);
+            }
         }
         break;
 

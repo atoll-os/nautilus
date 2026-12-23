@@ -20,7 +20,9 @@
 #include <nautilus-resources.h>
 #include <nautilus-query.h>
 #include <nautilus-tag-manager.h>
+#include <nautilus-view-cell.h>
 #include <nautilus-view-info.h>
+#include <nautilus-view-item.h>
 #include <nautilus-view-model.h>
 #include <nautilus-window-slot.h>
 
@@ -1516,7 +1518,8 @@ test_touch_in_chooser (void)
         { NAUTILUS_MODE_BROWSE, NAUTILUS_TAP_OPEN, NAUTILUS_TAP_OPEN },
         { NAUTILUS_MODE_OPEN_FILE, NAUTILUS_TAP_OPEN, NAUTILUS_TAP_OPEN },
         { NAUTILUS_MODE_OPEN_FILES, NAUTILUS_TAP_TOGGLE, NAUTILUS_TAP_OPEN },
-        { NAUTILUS_MODE_OPEN_FOLDERS, NAUTILUS_TAP_OPEN, NAUTILUS_TAP_OPEN },
+        { NAUTILUS_MODE_OPEN_FOLDER, NAUTILUS_TAP_NONE, NAUTILUS_TAP_OPEN },
+        { NAUTILUS_MODE_OPEN_FOLDERS, NAUTILUS_TAP_NONE, NAUTILUS_TAP_OPEN },
         { NAUTILUS_MODE_SAVE_FILE, NAUTILUS_TAP_SELECT, NAUTILUS_TAP_OPEN },
     };
 
@@ -1658,6 +1661,69 @@ test_move_to_in_narrow_window (void)
     clear_files (files);
 }
 
+static GtkWidget *
+find_cell (GtkWidget  *widget,
+           const char *name)
+{
+    if (NAUTILUS_IS_VIEW_CELL (widget))
+    {
+        g_autoptr (NautilusViewItem) item = nautilus_view_cell_get_item (NAUTILUS_VIEW_CELL (widget));
+
+        return item != NULL &&
+               g_str_equal (nautilus_file_get_name (nautilus_view_item_get_file (item)), name) ?
+               widget : NULL;
+    }
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        GtkWidget *found = find_cell (child, name);
+
+        if (found != NULL)
+        {
+            return found;
+        }
+    }
+
+    return NULL;
+}
+
+/* When choosing a folder, files are dimmed. They are not when choosing files. */
+static void
+test_unavailable_files (void)
+{
+    const NautilusMode modes[] = { NAUTILUS_MODE_OPEN_FOLDER, NAUTILUS_MODE_OPEN_FILE };
+    g_autoptr (GFile) location = g_file_new_for_path (test_get_tmp_dir ());
+    g_autoptr (GFile) folder = g_file_get_child (location, "a_folder");
+    g_autoptr (GFile) file = g_file_get_child (location, "a_file");
+
+    g_assert_true (g_file_make_directory (folder, NULL, NULL));
+    g_assert_true (g_file_replace_contents (file, "a", 1, NULL, FALSE, G_FILE_CREATE_NONE, NULL, NULL, NULL));
+
+    for (guint i = 0; i < G_N_ELEMENTS (modes); i++)
+    {
+        g_autoptr (NautilusWindowSlot) slot = NULL;
+        g_autoptr (NautilusFilesView) files_view = create_view_with_slot (modes[i], NAUTILUS_VIEW_GRID_ID, &slot);
+        GtkWindow *window = GTK_WINDOW (gtk_window_new ());
+
+        gtk_window_set_default_size (window, 360, 600);
+        gtk_window_set_child (window, GTK_WIDGET (slot));
+        gtk_window_present (window);
+        nautilus_files_view_set_location (files_view, location);
+        ITER_CONTEXT_WHILE (find_cell (GTK_WIDGET (files_view), "a_file") == NULL ||
+                            find_cell (GTK_WIDGET (files_view), "a_folder") == NULL);
+
+        g_assert_false (gtk_widget_has_css_class (find_cell (GTK_WIDGET (files_view), "a_folder"), "unavailable"));
+        g_assert_true (gtk_widget_has_css_class (find_cell (GTK_WIDGET (files_view), "a_file"), "unavailable") ==
+                       (modes[i] == NAUTILUS_MODE_OPEN_FOLDER));
+
+        gtk_window_destroy (window);
+    }
+
+    test_clear_tmp_dir ();
+}
+
 static GtkColumnView *
 find_column_view (GtkWidget *widget)
 {
@@ -1789,6 +1855,8 @@ main (int   argc,
                      test_tap_answers_app);
     g_test_add_func ("/view/touch/move_to",
                      test_move_to_in_narrow_window);
+    g_test_add_func ("/view/touch/unavailable_files",
+                     test_unavailable_files);
     g_test_add_func ("/view/touch/narrow_columns",
                      test_narrow_columns);
     g_test_add_func ("/view/actions/extract",

@@ -287,6 +287,10 @@
 .nautilus-grid-view.narrow gridview {
   padding: 12px;
 }
+/* Files when an app asks for a folder */
+.narrow .nautilus-view-cell.unavailable {
+  opacity: 0.4;
+}
 
 /* The views have a gray accent color, but the check marks need to stand out. An
  * empty one has a background as it can be on top of a thumbnail. */

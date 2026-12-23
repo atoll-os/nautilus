@@ -56,6 +56,7 @@ typedef enum
     NAUTILUS_TAP_OPEN,
     NAUTILUS_TAP_SELECT,
     NAUTILUS_TAP_TOGGLE,
+    NAUTILUS_TAP_NONE,
 } NautilusTapAction;
 
 void nautilus_list_base_disable_dnd (NautilusListBase *self);
@@ -66,6 +67,8 @@ void nautilus_list_base_drag_select_update (NautilusListBase *self,
                                             guint             position);
 gboolean nautilus_list_base_get_narrow (NautilusListBase *self);
 gboolean nautilus_list_base_get_selection_mode (NautilusListBase *self);
+gboolean nautilus_list_base_is_available (NautilusListBase *self,
+                                         NautilusFile     *file);
 gboolean nautilus_list_base_can_select_file (NautilusListBase *self,
                                              NautilusFile     *file);
 NautilusTapAction nautilus_list_base_get_tap_action (NautilusListBase *self,
