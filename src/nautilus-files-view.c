@@ -7077,7 +7077,20 @@ action_show_more_actions (GSimpleAction *action,
         title = g_strdup_printf (ngettext ("%'d Selected", "%'d Selected", count), count);
     }
 
-    present_menu_sheet (self, title, G_MENU_MODEL (self->selection_menu_model));
+    /* What the bar next to "More" has */
+    const char * const in_bar[] =
+    {
+        "view.copy-to",
+        "view.move-to",
+        "view.move-to-trash",
+        "view.restore-from-trash",
+        "view.delete-from-trash",
+        NULL
+    };
+    g_autoptr (GMenu) model = nautilus_menu_sheet_copy_model (G_MENU_MODEL (self->selection_menu_model),
+                                                              in_bar);
+
+    present_menu_sheet (self, title, G_MENU_MODEL (model));
 }
 
 static void

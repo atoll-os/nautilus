@@ -46,6 +46,7 @@ src/nautilus-list-view.c
 src/nautilus-location-banner.c
 src/nautilus-location-entry.c
 src/nautilus-main.c
+src/nautilus-menu-sheet.c
 src/nautilus-mime-actions.c
 src/nautilus-network-address-bar.c
 src/nautilus-network-cell.c
