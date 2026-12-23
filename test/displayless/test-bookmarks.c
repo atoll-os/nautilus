@@ -58,6 +58,24 @@ setup_tmp_bookmarks_file (const char *tmp_dir)
     g_assert_no_error (error);
 }
 
+static gboolean
+file_has_string (GFile      *file,
+                 const char *string)
+{
+    g_autoptr (GError) error = NULL;
+    g_autofree char *content = NULL;
+    gsize length;
+
+    if (!g_file_load_contents (file, NULL, &content, &length, NULL, &error))
+    {
+        g_warning ("Failed to load file contents: %s", error->message);
+
+        return FALSE;
+    }
+
+    return g_strstr_len (content, length, string) != NULL;
+}
+
 static void
 test_bookmark_list_basic (void)
 {
@@ -114,6 +132,11 @@ test_bookmark_list_basic (void)
     g_assert_cmpint (g_list_length (bookmark_list), ==, 1);
     g_assert_true (g_file_equal (nautilus_bookmark_get_location (bookmark_list->data), bookmark2));
 
+    /* Wait for the list to be written to the file. Without its directory that
+     * would fail, and warn in the next test. */
+    ITER_CONTEXT_WHILE (!file_has_string (bookmarks_list_file, "/two") ||
+                        file_has_string (bookmarks_list_file, "/one"));
+
     test_clear_tmp_dir ();
 }
 
@@ -129,24 +152,6 @@ bookmark_list_changed_cb (NautilusBookmarkList  *list,
 {
     data->signal_count++;
     g_assert_cmpint (data->signal_count, ==, data->expected_signal_count);
-}
-
-static gboolean
-file_has_string (GFile      *file,
-                 const char *string)
-{
-    g_autoptr (GError) error = NULL;
-    g_autofree char *content = NULL;
-    gsize length;
-
-    if (!g_file_load_contents (file, NULL, &content, &length, NULL, &error))
-    {
-        g_warning ("Failed to load file contents: %s", error->message);
-
-        return FALSE;
-    }
-
-    return g_strstr_len (content, length, string) != NULL;
 }
 
 static void

@@ -10,6 +10,8 @@ one there is done by hand, not by an agent.
 | list-base: Fit lists to narrow windows and touch | Atoll | carried |
 | menu-sheet: Show a menu as a bottom sheet | Atoll | carried |
 | window: Add a selection mode for narrow windows | Atoll | carried |
+| window-slot: Don't drop the mount lookup twice | Atoll | carried, a bug of upstream's |
+| tests: Wait for the bookmarks to be saved | Atoll | carried, a bug of upstream's |
 | Update German translation | Atoll | carried |
 | docs: Describe Atoll's changes | Atoll | stays here |
 
