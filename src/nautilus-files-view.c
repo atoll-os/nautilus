@@ -5932,8 +5932,9 @@ choose_folder (NautilusFilesView *self,
 
     if (nautilus_window_slot_get_narrow (self->slot))
     {
-        /* Without a sandbox, GTK shows its own dialog, which is wider than a
-         * phone. Ours fits. */
+        /* Files is what the portal opens to choose a file, so it doesn't use
+         * the portal itself. GTK then shows its own dialog, which is wider than
+         * a phone. Ours fits. */
         NautilusFileChooser *chooser = nautilus_file_chooser_new (NAUTILUS_MODE_OPEN_FOLDER);
 
         gtk_window_set_title (GTK_WINDOW (chooser), narrow_title);
