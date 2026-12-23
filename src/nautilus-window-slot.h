@@ -79,6 +79,10 @@ gboolean nautilus_window_slot_get_active                   (NautilusWindowSlot *
 
 void     nautilus_window_slot_set_active                   (NautilusWindowSlot *slot,
                                                             gboolean            active);
+gboolean nautilus_window_slot_get_narrow                   (NautilusWindowSlot *self);
+void     nautilus_window_slot_set_narrow                   (NautilusWindowSlot *self,
+                                                            gboolean            narrow);
+
 gboolean nautilus_window_slot_get_loading                  (NautilusWindowSlot *slot);
 
 gboolean nautilus_window_slot_get_search_visible           (NautilusWindowSlot *slot);

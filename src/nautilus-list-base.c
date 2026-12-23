@@ -54,6 +54,9 @@ struct _NautilusListBasePrivate
 
     gboolean activate_on_release;
     gboolean deny_background_click;
+    NautilusFile *pressed_file;
+
+    gboolean narrow;
 
     GdkDragAction drag_item_action;
     GdkDragAction drag_view_action;
@@ -83,6 +86,7 @@ enum
     PROP_0,
     PROP_ICON_SIZE,
     PROP_MODEL,
+    PROP_NARROW,
     PROP_SORT_STATE,
     N_PROPS
 };
@@ -238,6 +242,56 @@ nautilus_list_base_add_overlay (NautilusListBase *self,
     gtk_overlay_add_overlay (GTK_OVERLAY (priv->overlay), widget);
 }
 
+static gboolean
+is_touch_event (GtkEventController *controller)
+{
+    GdkDevice *device = gtk_event_controller_get_current_event_device (controller);
+
+    return device != NULL && gdk_device_get_source (device) == GDK_SOURCE_TOUCHSCREEN;
+}
+
+static NautilusFile *
+get_cell_file (NautilusViewCell *cell)
+{
+    g_autoptr (NautilusViewItem) item = nautilus_view_cell_get_item (cell);
+
+    return item != NULL ? nautilus_view_item_get_file (item) : NULL;
+}
+
+/**
+ * nautilus_list_base_press_file:
+ * @self: a `NautilusListBase` instance
+ * @file: (nullable): the file which was pressed
+ *
+ * Remember what the press was on, until nautilus_list_base_release_file().
+ */
+void
+nautilus_list_base_press_file (NautilusListBase *self,
+                               NautilusFile     *file)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    g_set_object (&priv->pressed_file, file);
+}
+
+/**
+ * nautilus_list_base_release_file:
+ * @self: a `NautilusListBase` instance
+ * @file: (nullable): the file under the pointer now
+ *
+ * Returns: whether a click ends on the same file it started on. The cell may
+ * show another file by now, for example because a new one was sorted before it.
+ */
+gboolean
+nautilus_list_base_release_file (NautilusListBase *self,
+                                 NautilusFile     *file)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+    g_autoptr (NautilusFile) pressed_file = g_steal_pointer (&priv->pressed_file);
+
+    return file != NULL && file == pressed_file;
+}
+
 static void
 on_item_click_pressed (GtkGestureClick *gesture,
                        gint             n_press,
@@ -255,14 +309,20 @@ on_item_click_pressed (GtkGestureClick *gesture,
     guint button;
     GdkModifierType modifiers;
     gboolean selection_mode;
+    gboolean single_click;
 
     button = gtk_gesture_single_get_current_button (GTK_GESTURE_SINGLE (gesture));
     modifiers = gtk_event_controller_get_current_event_state (GTK_EVENT_CONTROLLER (gesture));
     selection_mode = (modifiers & (GDK_CONTROL_MASK | GDK_SHIFT_MASK));
 
+    /* There is no hover and no double tap habit on a phone, a tap opens. */
+    single_click = priv->single_click_mode ||
+                   (priv->narrow && is_touch_event (GTK_EVENT_CONTROLLER (gesture)));
+
     /* Before anything else, store event state to be read by other handlers. */
+    nautilus_list_base_press_file (self, get_cell_file (cell));
     priv->deny_background_click = TRUE;
-    priv->activate_on_release = (priv->single_click_mode &&
+    priv->activate_on_release = (single_click &&
                                  button == GDK_BUTTON_PRIMARY &&
                                  n_press == 1 &&
                                  !selection_mode);
@@ -271,7 +331,7 @@ on_item_click_pressed (GtkGestureClick *gesture,
 
     /* It's safe to claim event sequence on press in the following cases because
      * they don't interfere with touch scrolling. */
-    if (button == GDK_BUTTON_PRIMARY && n_press == 2 && !priv->single_click_mode)
+    if (button == GDK_BUTTON_PRIMARY && n_press == 2 && !single_click)
     {
         /* If Ctrl + Shift are held, we don't want to activate selection. But
          * we still need to claim the event, otherwise GtkListBase's default
@@ -280,6 +340,12 @@ on_item_click_pressed (GtkGestureClick *gesture,
         {
             nautilus_list_base_activate_selection (self, FALSE);
         }
+        gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+    }
+    else if (button == GDK_BUTTON_PRIMARY && n_press == 2 && !priv->single_click_mode)
+    {
+        /* The first tap has opened the item already. Keep GtkListBase from
+         * opening it again. */
         gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_CLAIMED);
     }
     else if (button == GDK_BUTTON_MIDDLE && n_press == 1)
@@ -311,7 +377,9 @@ on_item_click_released (GtkGestureClick *gesture,
 
     NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
 
-    if (priv->activate_on_release)
+    gboolean same_file = nautilus_list_base_release_file (self, get_cell_file (cell));
+
+    if (priv->activate_on_release && same_file)
     {
         NautilusViewModel *model;
         guint i = nautilus_view_cell_get_position (cell);
@@ -418,6 +486,7 @@ on_item_drag_prepare (GtkDragSource *source,
     }
 
     NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
     g_autoptr (GtkBitset) selection = NULL;
     g_autolist (NautilusFile) selected_files = NULL;
     g_autoslist (GFile) file_list = NULL;
@@ -1062,6 +1131,7 @@ nautilus_list_base_dispose (GObject *object)
     NautilusListBase *self = NAUTILUS_LIST_BASE (object);
     NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
 
+    g_clear_object (&priv->pressed_file);
     g_clear_object (&priv->directory_as_file);
     g_clear_object (&priv->model);
     g_clear_handle_id (&priv->hover_timer_id, g_source_remove);
@@ -1137,6 +1207,13 @@ nautilus_list_base_focus (GtkWidget        *widget,
 
     handled = GTK_WIDGET_CLASS (nautilus_list_base_parent_class)->focus (widget, direction);
 
+    /* With touch nobody asked for the first item to be selected when a folder
+     * opens. */
+    if (priv->narrow && !gtk_window_get_focus_visible (GTK_WINDOW (gtk_widget_get_root (widget))))
+    {
+        return handled;
+    }
+
     if (handled && no_selection)
     {
         GtkWidget *focus_widget = gtk_root_get_focus (gtk_widget_get_root (widget));
@@ -1194,6 +1271,12 @@ nautilus_list_base_get_property (GObject    *object,
         }
         break;
 
+        case PROP_NARROW:
+        {
+            g_value_set_boolean (value, nautilus_list_base_get_narrow (self));
+        }
+        break;
+
         case PROP_SORT_STATE:
         {
             g_value_take_variant (value, nautilus_list_base_get_sort_state (self));
@@ -1221,6 +1304,12 @@ nautilus_list_base_set_property (GObject      *object,
         case PROP_MODEL:
         {
             g_set_object (&priv->model, g_value_get_object (value));
+        }
+        break;
+
+        case PROP_NARROW:
+        {
+            nautilus_list_base_set_narrow (self, g_value_get_boolean (value));
         }
         break;
 
@@ -1264,6 +1353,11 @@ nautilus_list_base_class_init (NautilusListBaseClass *klass)
     properties[PROP_MODEL] = g_param_spec_object ("model", NULL, NULL,
                                                   NAUTILUS_TYPE_VIEW_MODEL,
                                                   G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+    /* Whether the view is as narrow as a phone. A tap then opens, as it does
+     * on phones. */
+    properties[PROP_NARROW] = g_param_spec_boolean ("narrow", NULL, NULL,
+                                                    FALSE,
+                                                    G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
     properties[PROP_SORT_STATE] = g_param_spec_variant ("sort-state", NULL, NULL,
                                                         G_VARIANT_TYPE ("(sb)"),
                                                         NULL,
@@ -1377,6 +1471,37 @@ nautilus_list_base_setup_gestures (NautilusListBase *self)
     g_signal_connect (drop_target, "drop", G_CALLBACK (on_view_drop), self);
     gtk_widget_add_controller (GTK_WIDGET (self), GTK_EVENT_CONTROLLER (drop_target));
     priv->view_drop_target = drop_target;
+}
+
+gboolean
+nautilus_list_base_get_narrow (NautilusListBase *self)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    return priv->narrow;
+}
+
+void
+nautilus_list_base_set_narrow (NautilusListBase *self,
+                               gboolean          narrow)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    if (priv->narrow == narrow)
+    {
+        return;
+    }
+
+    priv->narrow = narrow;
+    if (narrow)
+    {
+        gtk_widget_add_css_class (GTK_WIDGET (self), "narrow");
+    }
+    else
+    {
+        gtk_widget_remove_css_class (GTK_WIDGET (self), "narrow");
+    }
+    g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_NARROW]);
 }
 
 void

@@ -435,6 +435,17 @@ on_update_page_tooltip (NautilusWindowSlot *slot,
     adw_tab_page_set_tooltip (page, escaped_name);
 }
 
+static void
+on_split_view_collapsed_changed (NautilusWindow *window)
+{
+    gboolean narrow = adw_overlay_split_view_get_collapsed (ADW_OVERLAY_SPLIT_VIEW (window->split_view));
+
+    for (GList *l = window->slots; l != NULL; l = l->next)
+    {
+        nautilus_window_slot_set_narrow (l->data, narrow);
+    }
+}
+
 static NautilusWindowSlot *
 nautilus_window_create_and_init_slot (NautilusWindow *window)
 {
@@ -1017,6 +1028,7 @@ tab_view_page_attached_cb (AdwTabView     *tab_view,
     NautilusWindowSlot *slot = NAUTILUS_WINDOW_SLOT (adw_tab_page_get_child (page));
 
     window->slots = g_list_prepend (window->slots, slot);
+    nautilus_window_slot_set_narrow (slot, adw_overlay_split_view_get_collapsed (ADW_OVERLAY_SPLIT_VIEW (window->split_view)));
 
     g_signal_emit (window, signals[LOCATIONS_CHANGED], 0);
 }
@@ -1566,6 +1578,10 @@ nautilus_window_init (NautilusWindow *window)
 
     g_signal_connect (window, "notify::maximized",
                       G_CALLBACK (on_is_maximized_changed), NULL);
+
+    g_signal_connect_object (window->split_view, "notify::collapsed",
+                             G_CALLBACK (on_split_view_collapsed_changed), window,
+                             G_CONNECT_SWAPPED);
 
     window->slots = NULL;
     window->active_slot = NULL;

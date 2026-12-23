@@ -9661,6 +9661,10 @@ create_inner_view (NautilusFilesView *self,
         nautilus_list_base_disable_dnd (self->list_base);
     }
 
+    g_object_bind_property (self->slot, "narrow",
+                            self->list_base, "narrow",
+                            G_BINDING_SYNC_CREATE);
+
     gtk_overlay_set_child (GTK_OVERLAY (self->overlay), GTK_WIDGET (self->list_base));
 }
 

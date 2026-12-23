@@ -10,6 +10,7 @@
 #include "nautilus-file.h"
 #include "nautilus-file-utilities.h"
 #include "nautilus-image.h"
+#include "nautilus-list-base.h"
 #include "nautilus-thumbnails.h"
 #include "nautilus-ui-utilities.h"
 #include "nautilus-view-item.h"
@@ -101,6 +102,21 @@ get_path_text (NautilusFile *file,
     return g_steal_pointer (&path);
 }
 
+/* What the columns next to the name tell in a wide window. */
+static char *
+get_details_text (NautilusFile *file)
+{
+    g_autofree char *size = nautilus_file_get_string_attribute (file, "size");
+    g_autofree char *date = nautilus_file_get_string_attribute (file, "date_modified");
+
+    if (size == NULL || *size == '\0' || date == NULL || *date == '\0')
+    {
+        return g_strdup (size != NULL && *size != '\0' ? size : date);
+    }
+
+    return g_strdup_printf ("%s · %s", size, date);
+}
+
 static void
 update_labels (NautilusNameCell *self)
 {
@@ -116,6 +132,11 @@ update_labels (NautilusNameCell *self)
     path_text = get_path_text (file,
                                self->path_attribute_q,
                                self->file_path_base_location);
+    if (path_text == NULL &&
+        nautilus_list_base_get_narrow (nautilus_view_cell_get_view (NAUTILUS_VIEW_CELL (self))))
+    {
+        path_text = get_details_text (file);
+    }
     if (self->show_snippet)
     {
         fts_snippet = nautilus_file_get_search_fts_snippet (file);
@@ -235,6 +256,17 @@ on_file_changed (NautilusNameCell *self)
     update_emblems (self);
 
     self->in_file_change = FALSE;
+}
+
+static void
+on_narrow_changed (NautilusNameCell *self)
+{
+    g_autoptr (NautilusViewItem) item = nautilus_view_cell_get_item (NAUTILUS_VIEW_CELL (self));
+
+    if (item != NULL)
+    {
+        update_labels (self);
+    }
 }
 
 static void
@@ -463,6 +495,7 @@ nautilus_name_cell_class_init (NautilusNameCellClass *klass)
     widget_class->snapshot = snapshot;
 
     g_type_ensure (NAUTILUS_TYPE_IMAGE);
+    g_type_ensure (NAUTILUS_TYPE_LIST_BASE);
 
     gtk_widget_class_set_layout_manager_type (widget_class, GTK_TYPE_BIN_LAYOUT);
     gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/nautilus/ui/nautilus-name-cell.ui");
@@ -487,9 +520,15 @@ nautilus_name_cell_class_init (NautilusNameCellClass *klass)
 NautilusViewCell *
 nautilus_name_cell_new (NautilusListBase *view)
 {
-    return NAUTILUS_VIEW_CELL (g_object_new (NAUTILUS_TYPE_NAME_CELL,
-                                             "view", view,
-                                             NULL));
+    NautilusNameCell *self = g_object_new (NAUTILUS_TYPE_NAME_CELL,
+                                           "view", view,
+                                           NULL);
+
+    g_signal_connect_object (view, "notify::narrow",
+                             G_CALLBACK (on_narrow_changed), self,
+                             G_CONNECT_SWAPPED);
+
+    return NAUTILUS_VIEW_CELL (self);
 }
 
 void

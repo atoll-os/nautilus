@@ -1265,6 +1265,123 @@ test_load_dir (void)
     test_clear_tmp_dir ();
 }
 
+/* A narrow view of 10 files, which are sorted by name: file 0 is at position 0.
+ * The directory which create_multiple_files() adds is not among them. */
+static NautilusFilesView *
+create_narrow_view (uint                 view_id,
+                    NautilusWindowSlot **slot_out,
+                    NautilusFile        *files[10])
+{
+    NautilusFilesView *files_view = create_view_with_slot (NAUTILUS_MODE_BROWSE, view_id, slot_out);
+    g_autoptr (GFile) tmp_location = g_file_new_for_path (test_get_tmp_dir ());
+
+    for (guint i = 0; i < 10; i++)
+    {
+        g_autofree gchar *name = g_strdup_printf ("touch_test_%u", i);
+        g_autoptr (GFile) location = g_file_get_child (tmp_location, name);
+        g_autoptr (GFileOutputStream) out = g_file_create (location, G_FILE_CREATE_NONE, NULL, NULL);
+
+        g_assert_nonnull (out);
+        files[i] = nautilus_file_get (location);
+    }
+
+    nautilus_window_slot_set_narrow (*slot_out, TRUE);
+    nautilus_files_view_set_location (files_view, tmp_location);
+    ITER_CONTEXT_WHILE (nautilus_files_view_get_loading (files_view));
+
+    GListModel *model = G_LIST_MODEL (nautilus_files_view_get_private_model (files_view));
+
+    g_assert_cmpuint (g_list_model_get_n_items (model), ==, 10);
+    gtk_selection_model_unselect_all (GTK_SELECTION_MODEL (model));
+
+    return files_view;
+}
+
+static void
+clear_files (NautilusFile *files[10])
+{
+    for (guint i = 0; i < 10; i++)
+    {
+        nautilus_file_unref (files[i]);
+    }
+    test_clear_tmp_dir ();
+}
+
+/* Views reuse their cells, so a cell can show another file when the button or
+ * the finger is lifted. */
+static void
+test_release_on_other_file (void)
+{
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    NautilusFile *files[10];
+    g_autoptr (NautilusFilesView) files_view = create_narrow_view (NAUTILUS_VIEW_GRID_ID, &slot, files);
+    NautilusListBase *list_base = nautilus_files_view_get_private_list_base (files_view);
+
+    nautilus_list_base_press_file (list_base, files[1]);
+    g_assert_true (nautilus_list_base_release_file (list_base, files[1]));
+    nautilus_list_base_press_file (list_base, files[1]);
+    g_assert_false (nautilus_list_base_release_file (list_base, files[2]));
+    g_assert_false (nautilus_list_base_release_file (list_base, files[1]));
+
+    clear_files (files);
+}
+
+static GtkColumnView *
+find_column_view (GtkWidget *widget)
+{
+    if (GTK_IS_COLUMN_VIEW (widget))
+    {
+        return GTK_COLUMN_VIEW (widget);
+    }
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        GtkColumnView *found = find_column_view (child);
+
+        if (found != NULL)
+        {
+            return found;
+        }
+    }
+
+    return NULL;
+}
+
+static guint
+count_visible_columns (NautilusFilesView *files_view)
+{
+    GtkWidget *list_base = GTK_WIDGET (nautilus_files_view_get_private_list_base (files_view));
+    GListModel *columns = gtk_column_view_get_columns (find_column_view (list_base));
+    guint n_visible = 0;
+
+    for (guint i = 0; i < g_list_model_get_n_items (columns); i++)
+    {
+        g_autoptr (GtkColumnViewColumn) column = g_list_model_get_item (columns, i);
+
+        n_visible += gtk_column_view_column_get_visible (column) ? 1 : 0;
+    }
+
+    return n_visible;
+}
+
+static void
+test_narrow_columns (void)
+{
+    g_autoptr (NautilusWindowSlot) slot = NULL;
+    NautilusFile *files[10];
+    g_autoptr (NautilusFilesView) files_view = create_narrow_view (NAUTILUS_VIEW_LIST_ID, &slot, files);
+
+    g_assert_cmpuint (count_visible_columns (files_view), ==, 1);
+    nautilus_window_slot_set_narrow (slot, FALSE);
+    g_assert_cmpuint (count_visible_columns (files_view), >, 1);
+    nautilus_window_slot_set_narrow (slot, TRUE);
+    g_assert_cmpuint (count_visible_columns (files_view), ==, 1);
+
+    clear_files (files);
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -1308,6 +1425,10 @@ main (int   argc,
                      test_selection_source_in_search);
     g_test_add_func ("/view/selection/operation",
                      test_selection_source_operation);
+    g_test_add_func ("/view/touch/release_on_other_file",
+                     test_release_on_other_file);
+    g_test_add_func ("/view/touch/narrow_columns",
+                     test_narrow_columns);
     g_test_add_func ("/view/actions/extract",
                      test_extract_action);
     g_test_add_func ("/view/actions/open_item_location/search",

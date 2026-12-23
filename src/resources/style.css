@@ -263,6 +263,31 @@
   padding: 18px;
 }
 
+/* Narrow windows, as on phones: use the whole width, and make the rows tall
+ * enough for a finger. */
+.nautilus-list-view.narrow columnview {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.nautilus-list-view.narrow columnview > listview {
+  margin-left: -6px;
+  margin-right: -6px;
+  padding-top: 6px;
+  border-spacing: 2px;
+}
+.nautilus-list-view.narrow columnview > listview > row {
+  margin-left: 6px;
+  margin-right: 6px;
+}
+.nautilus-list-view.narrow .nautilus-view-cell {
+  min-height: 48px;
+  padding-left: 9px;
+  padding-right: 9px;
+}
+.nautilus-grid-view.narrow gridview {
+  padding: 12px;
+}
+
 /* Both views */
 .nautilus-network-view:drop(active),
 .nautilus-list-view:drop(active),

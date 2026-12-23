@@ -60,6 +60,7 @@ enum
     PROP_FILTER,
     PROP_TEMPLATES_MENU,
     PROP_LOADING,
+    PROP_NARROW,
     PROP_SEARCH_VISIBLE,
     PROP_SEARCH_GLOBAL,
     PROP_SELECTION,
@@ -88,6 +89,7 @@ struct _NautilusWindowSlot
 
     gboolean active : 1;
     guint loading : 1;
+    gboolean narrow;
 
     GtkWidget *stack;
     GtkWidget *vbox;
@@ -561,6 +563,25 @@ nautilus_window_slot_handle_activate_files (NautilusWindowSlot *self,
 }
 
 gboolean
+nautilus_window_slot_get_narrow (NautilusWindowSlot *self)
+{
+    return self->narrow;
+}
+
+void
+nautilus_window_slot_set_narrow (NautilusWindowSlot *self,
+                                 gboolean            narrow)
+{
+    if (self->narrow == narrow)
+    {
+        return;
+    }
+
+    self->narrow = narrow;
+    g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_NARROW]);
+}
+
+gboolean
 nautilus_window_slot_handle_event (NautilusWindowSlot    *self,
                                    GtkEventControllerKey *controller,
                                    guint                  keyval,
@@ -677,6 +698,12 @@ nautilus_window_slot_set_property (GObject      *object,
         }
         break;
 
+        case PROP_NARROW:
+        {
+            nautilus_window_slot_set_narrow (self, g_value_get_boolean (value));
+        }
+        break;
+
         case PROP_SEARCH_VISIBLE:
         {
             nautilus_window_slot_set_search_visible (self, g_value_get_boolean (value));
@@ -759,6 +786,12 @@ nautilus_window_slot_get_property (GObject    *object,
         case PROP_FILTER:
         {
             g_value_set_object (value, nautilus_window_slot_get_filter (self));
+        }
+        break;
+
+        case PROP_NARROW:
+        {
+            g_value_set_boolean (value, self->narrow);
         }
         break;
 
@@ -2659,6 +2692,16 @@ nautilus_window_slot_class_init (NautilusWindowSlotClass *klass)
                               "Whether the slot is loading a new location",
                               FALSE,
                               G_PARAM_READABLE);
+
+    /**
+     * NautilusWindowSlot:narrow:
+     *
+     * Whether the window is as narrow as a phone.
+     */
+    properties[PROP_NARROW] =
+        g_param_spec_boolean ("narrow", NULL, NULL,
+                              FALSE,
+                              G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
 
     /**
      * NautilusWindowSlot:search-visible:
