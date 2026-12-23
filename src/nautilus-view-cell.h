@@ -27,4 +27,8 @@ void nautilus_view_cell_set_item (NautilusViewCell      *self,
 NautilusViewItem *nautilus_view_cell_get_item (NautilusViewCell *self);
 guint nautilus_view_cell_get_position (NautilusViewCell *self);
 
+gboolean nautilus_view_cell_shows_check (NautilusViewCell *self,
+                                         gboolean          selection_mode,
+                                         NautilusViewItem *item);
+
 G_END_DECLS

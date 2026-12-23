@@ -19,4 +19,7 @@ NautilusMenuSheet *nautilus_menu_sheet_new (const char   *title,
                                             const char   *prefix,
                                             GActionGroup *action_group);
 
+GMenu *nautilus_menu_sheet_copy_model (GMenuModel         *model,
+                                       const char * const *left_out);
+
 G_END_DECLS

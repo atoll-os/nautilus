@@ -131,6 +131,37 @@ test_rows (void)
     g_object_unref (data.window);
 }
 
+static void
+test_copy_model (void)
+{
+    g_autoptr (GSimpleActionGroup) group = g_simple_action_group_new ();
+    g_autoptr (GMenu) menu = g_menu_new ();
+    g_autoptr (GMenu) section = g_menu_new ();
+    const char * const left_out[] = { "view.move-to", NULL };
+    const char *names[] = { "copy", "move-to", "rename" };
+
+    for (guint i = 0; i < G_N_ELEMENTS (names); i++)
+    {
+        g_autoptr (GSimpleAction) action = g_simple_action_new (names[i], NULL);
+
+        g_action_map_add_action (G_ACTION_MAP (group), G_ACTION (action));
+    }
+
+    append_item (menu, "Rename", "view.rename", NULL);
+    append_item (section, "Copy", "view.copy", NULL);
+    append_item (section, "Move to…", "view.move-to", NULL);
+    g_menu_append_section (menu, NULL, G_MENU_MODEL (section));
+
+    g_autoptr (GMenu) copy = nautilus_menu_sheet_copy_model (G_MENU_MODEL (menu), left_out);
+    g_autoptr (NautilusMenuSheet) sheet =
+        g_object_ref_sink (nautilus_menu_sheet_new ("Title", G_MENU_MODEL (copy),
+                                                    "view", G_ACTION_GROUP (group)));
+
+    assert_rows (sheet, "Rename|Copy to Clipboard");
+    /* The menu itself, which wide windows show, is as it was. */
+    g_assert_cmpint (g_menu_model_get_n_items (G_MENU_MODEL (section)), ==, 2);
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -139,6 +170,7 @@ main (int   argc,
     adw_init ();
 
     g_test_add_func ("/menu-sheet/rows", test_rows);
+    g_test_add_func ("/menu-sheet/copy-model", test_copy_model);
 
     return g_test_run ();
 }

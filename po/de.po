@@ -1287,6 +1287,22 @@ msgstr "_Wiederholen"
 msgid "%s (%s)"
 msgstr "%s (%s)"
 
+#: src/nautilus-files-view.c
+msgid "Move To"
+msgstr "Verschieben nach"
+
+#: src/nautilus-files-view.c
+msgid "Copy To"
+msgstr "Kopieren nach"
+
+#: src/nautilus-files-view.c
+msgid "Extract To"
+msgstr "Entpacken nach"
+
+#: src/nautilus-files-view.c
+msgid "_Move"
+msgstr "_Verschieben"
+
 #: src/nautilus-dnd.c:109
 msgid "_Move Here"
 msgstr "Hierher _verschieben"
@@ -5932,6 +5948,13 @@ msgstr "Alle auswählen"
 #: src/nautilus-files-view.c
 msgid "Copy to Clipboard"
 msgstr "In die Zwischenablage kopieren"
+
+#. Translators: %s is what the button does, such as "Open", and %'d the
+#. * number of selected files.
+#: src/nautilus-file-chooser.c
+#, c-format
+msgid "%s (%'d)"
+msgstr "%s (%'d)"
 
 #~ msgid "A folder cannot be called “.”"
 #~ msgstr "Ein Ordner darf nicht ».« genannt werden"

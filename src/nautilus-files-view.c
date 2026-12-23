@@ -48,6 +48,7 @@
 #include "nautilus-dnd.h"
 #include "nautilus-enums.h"
 #include "nautilus-error-reporting.h"
+#include "nautilus-file-chooser.h"
 #include "nautilus-file-operations.h"
 #include "nautilus-file-utilities.h"
 #include "nautilus-file.h"
@@ -5794,6 +5795,175 @@ get_dialog_initial_location (NautilusFilesView *view,
     return location;
 }
 
+typedef void (*FolderChosenFunc) (GFile    *folder,
+                                  gpointer  user_data);
+
+typedef struct
+{
+    FolderChosenFunc callback;
+    gpointer user_data;
+    GFile *folder;
+    guint timeout_id;
+} FolderChoice;
+
+/* How long to wait for the window below the chooser to get the focus */
+#define FOLDER_CHOICE_FOCUS_TIMEOUT_MS 500
+
+static void
+folder_choice_free (FolderChoice *choice)
+{
+    g_clear_handle_id (&choice->timeout_id, g_source_remove);
+    g_clear_object (&choice->folder);
+    g_free (choice);
+}
+
+static void
+folder_choice_answer (FolderChoice *choice,
+                      GFile        *folder)
+{
+    FolderChosenFunc callback = g_steal_pointer (&choice->callback);
+
+    if (callback != NULL)
+    {
+        callback (folder, choice->user_data);
+    }
+}
+
+static void
+on_folder_dialog_response (GtkFileDialog *dialog,
+                           GAsyncResult  *result,
+                           gpointer       user_data)
+{
+    FolderChoice *choice = user_data;
+    g_autoptr (GError) error = NULL;
+    g_autoptr (GFile) folder = gtk_file_dialog_select_folder_finish (dialog, result, &error);
+
+    if (error != NULL &&
+        !g_error_matches (error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
+    {
+        g_warning ("Error while choosing a destination folder: %s", error->message);
+    }
+
+    folder_choice_answer (choice, folder);
+    folder_choice_free (choice);
+}
+
+static void
+folder_chooser_finish (NautilusFileChooser *chooser)
+{
+    FolderChoice *choice = g_object_get_data (G_OBJECT (chooser), "folder-choice");
+
+    folder_choice_answer (choice, choice->folder);
+    gtk_window_destroy (GTK_WINDOW (chooser));
+}
+
+static void
+on_folder_chooser_parent_active (NautilusFileChooser *chooser,
+                                 GParamSpec          *pspec,
+                                 GtkWindow           *parent)
+{
+    if (gtk_window_is_active (parent))
+    {
+        folder_chooser_finish (chooser);
+    }
+}
+
+static gboolean
+on_folder_chooser_timeout (gpointer user_data)
+{
+    NautilusFileChooser *chooser = user_data;
+    FolderChoice *choice = g_object_get_data (G_OBJECT (chooser), "folder-choice");
+
+    choice->timeout_id = 0;
+    folder_chooser_finish (chooser);
+
+    return G_SOURCE_REMOVE;
+}
+
+static void
+on_folder_chooser_accepted (NautilusFileChooser *chooser,
+                            GList               *locations,
+                            GtkFileFilter       *filter,
+                            FolderChoice        *choice)
+{
+    GtkWindow *parent = gtk_window_get_transient_for (GTK_WINDOW (chooser));
+
+    if (choice->folder != NULL)
+    {
+        return;
+    }
+
+    choice->folder = g_object_ref (G_FILE (locations->data));
+
+    /* Only the active window shows the toast about a finished operation, so
+     * wait until that's the one below. */
+    choice->timeout_id = g_timeout_add (FOLDER_CHOICE_FOCUS_TIMEOUT_MS,
+                                        on_folder_chooser_timeout, chooser);
+    g_signal_connect_object (parent, "notify::is-active",
+                             G_CALLBACK (on_folder_chooser_parent_active), chooser,
+                             G_CONNECT_SWAPPED);
+    gtk_widget_set_visible (GTK_WIDGET (chooser), FALSE);
+}
+
+static void
+on_folder_chooser_destroy (NautilusFileChooser *chooser,
+                           FolderChoice        *choice)
+{
+    g_clear_handle_id (&choice->timeout_id, g_source_remove);
+    folder_choice_answer (choice, NULL);
+}
+
+/* Calls back exactly once, with NULL if no folder was chosen */
+static void
+choose_folder (NautilusFilesView *self,
+               const char        *title,
+               const char        *narrow_title,
+               const char        *accept_label,
+               GFile             *initial_folder,
+               FolderChosenFunc   callback,
+               gpointer           user_data)
+{
+    GtkWindow *parent = GTK_WINDOW (gtk_widget_get_root (GTK_WIDGET (self)));
+    FolderChoice *choice = g_new0 (FolderChoice, 1);
+
+    choice->callback = callback;
+    choice->user_data = user_data;
+
+    if (nautilus_window_slot_get_narrow (self->slot))
+    {
+        /* Without a sandbox, GTK shows its own dialog, which is wider than a
+         * phone. Ours fits. */
+        NautilusFileChooser *chooser = nautilus_file_chooser_new (NAUTILUS_MODE_OPEN_FOLDER);
+
+        gtk_window_set_title (GTK_WINDOW (chooser), narrow_title);
+        gtk_window_set_transient_for (GTK_WINDOW (chooser), parent);
+        gtk_window_set_destroy_with_parent (GTK_WINDOW (chooser), TRUE);
+        gtk_window_set_modal (GTK_WINDOW (chooser), TRUE);
+        nautilus_file_chooser_set_accept_label (chooser, accept_label);
+        nautilus_file_chooser_set_filters (chooser, NULL);
+        nautilus_file_chooser_set_starting_location (chooser, initial_folder);
+
+        g_object_set_data_full (G_OBJECT (chooser), "folder-choice", choice,
+                                (GDestroyNotify) folder_choice_free);
+        g_signal_connect (chooser, "accepted",
+                          G_CALLBACK (on_folder_chooser_accepted), choice);
+        g_signal_connect (chooser, "destroy",
+                          G_CALLBACK (on_folder_chooser_destroy), choice);
+
+        gtk_window_present (GTK_WINDOW (chooser));
+        return;
+    }
+
+    g_autoptr (GtkFileDialog) dialog = gtk_file_dialog_new ();
+
+    gtk_file_dialog_set_title (dialog, title);
+    gtk_file_dialog_set_accept_label (dialog, _("_Select"));
+    gtk_file_dialog_set_initial_folder (dialog, initial_folder);
+    gtk_file_dialog_select_folder (dialog, parent, NULL,
+                                   (GAsyncReadyCallback) on_folder_dialog_response,
+                                   choice);
+}
+
 typedef struct _CopyCallbackData
 {
     NautilusFilesView *view;
@@ -5809,15 +5979,10 @@ copy_data_free (CopyCallbackData *data)
 }
 
 static void
-on_destination_dialog_response (GtkFileDialog *dialog,
-                                GAsyncResult  *result,
-                                gpointer       user_data)
+on_destination_chosen (GFile    *target_location,
+                       gpointer  user_data)
 {
     CopyCallbackData *copy_data = user_data;
-    g_autoptr (GFile) target_location = NULL;
-    g_autoptr (GError) error = NULL;
-
-    target_location = gtk_file_dialog_select_folder_finish (dialog, result, &error);
 
     if (target_location != NULL)
     {
@@ -5845,11 +6010,6 @@ on_destination_dialog_response (GtkFileDialog *dialog,
         g_list_free_full (uris, g_free);
         g_free (target_uri);
     }
-    else if (error != NULL &&
-             !g_error_matches (error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
-    {
-        g_warning ("Error while choosing a destination folder: %s", error->message);
-    }
 
     copy_data_free (copy_data);
 }
@@ -5858,7 +6018,6 @@ static void
 copy_or_move_selection (NautilusFilesView *view,
                         gboolean           is_move)
 {
-    g_autoptr (GtkFileDialog) dialog = gtk_file_dialog_new ();
     g_autoptr (GFile) location = NULL;
     CopyCallbackData *copy_data;
     NautilusFileList *selection;
@@ -5880,9 +6039,6 @@ copy_or_move_selection (NautilusFilesView *view,
         return;
     }
 
-    gtk_file_dialog_set_title (dialog, title);
-    gtk_file_dialog_set_accept_label (dialog, _("_Select"));
-
     copy_data = g_new0 (CopyCallbackData, 1);
     copy_data->view = view;
     copy_data->selection = selection;
@@ -5890,13 +6046,11 @@ copy_or_move_selection (NautilusFilesView *view,
 
     location = get_dialog_initial_location (view, selection);
 
-    gtk_file_dialog_set_initial_folder (dialog, location);
-
-    gtk_file_dialog_select_folder (dialog,
-                                   GTK_WINDOW (gtk_widget_get_root (GTK_WIDGET (view))),
-                                   NULL,
-                                   (GAsyncReadyCallback) on_destination_dialog_response,
-                                   copy_data);
+    choose_folder (view, title,
+                   is_move ? _("Move To") : _("Copy To"),
+                   is_move ? _("_Move") : _("_Copy"),
+                   location,
+                   on_destination_chosen, copy_data);
 }
 
 static void
@@ -6211,25 +6365,14 @@ typedef struct
 } ExtractToData;
 
 static void
-on_extract_destination_dialog_response (GtkFileDialog *dialog,
-                                        GAsyncResult  *result,
-                                        gpointer       user_data)
+on_extract_destination_chosen (GFile    *destination_directory,
+                               gpointer  user_data)
 {
-    ExtractToData *data;
-    g_autoptr (GFile) destination_directory = NULL;
-    g_autoptr (GError) error = NULL;
-
-    data = user_data;
-    destination_directory = gtk_file_dialog_select_folder_finish (dialog, result, &error);
+    ExtractToData *data = user_data;
 
     if (destination_directory != NULL)
     {
         extract_files (data->view, data->files, destination_directory);
-    }
-    else if (error != NULL &&
-             !g_error_matches (error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
-    {
-        g_warning ("Error while choosing a destination folder: %s", error->message);
     }
 
     nautilus_file_list_free (data->files);
@@ -6241,7 +6384,6 @@ extract_files_to_chosen_location (NautilusFilesView *view,
                                   GList             *files)
 {
     ExtractToData *data;
-    g_autoptr (GtkFileDialog) dialog = NULL;
     g_autoptr (GFile) location = NULL;
 
     if (files == NULL)
@@ -6251,22 +6393,14 @@ extract_files_to_chosen_location (NautilusFilesView *view,
 
     data = g_new (ExtractToData, 1);
 
-    dialog = gtk_file_dialog_new ();
-    gtk_file_dialog_set_title (dialog, _("Select Extract Destination"));
-    gtk_file_dialog_set_accept_label (dialog, _("_Select"));
-
     location = get_dialog_initial_location (view, files);
-
-    gtk_file_dialog_set_initial_folder (dialog, location);
 
     data->view = view;
     data->files = nautilus_file_list_copy (files);
 
-    gtk_file_dialog_select_folder (dialog,
-                                   GTK_WINDOW (gtk_widget_get_root (GTK_WIDGET (view))),
-                                   NULL,
-                                   (GAsyncReadyCallback) on_extract_destination_dialog_response,
-                                   data);
+    choose_folder (view, _("Select Extract Destination"), _("Extract To"), _("_Extract"),
+                   location,
+                   on_extract_destination_chosen, data);
 }
 
 static void
@@ -6943,7 +7077,20 @@ action_show_more_actions (GSimpleAction *action,
         title = g_strdup_printf (ngettext ("%'d Selected", "%'d Selected", count), count);
     }
 
-    present_menu_sheet (self, title, G_MENU_MODEL (self->selection_menu_model));
+    /* What the bar next to "More" has */
+    const char * const in_bar[] =
+    {
+        "view.copy-to",
+        "view.move-to",
+        "view.move-to-trash",
+        "view.restore-from-trash",
+        "view.delete-from-trash",
+        NULL
+    };
+    g_autoptr (GMenu) model = nautilus_menu_sheet_copy_model (G_MENU_MODEL (self->selection_menu_model),
+                                                              in_bar);
+
+    present_menu_sheet (self, title, G_MENU_MODEL (model));
 }
 
 static void
@@ -9785,6 +9932,7 @@ create_inner_view (NautilusFilesView *self,
         nautilus_list_base_disable_dnd (self->list_base);
     }
 
+    nautilus_list_base_set_mode (self->list_base, mode);
     g_object_bind_property (self->slot, "narrow",
                             self->list_base, "narrow",
                             G_BINDING_SYNC_CREATE);

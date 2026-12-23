@@ -6,6 +6,8 @@
 
 #include "nautilus-menu-sheet.h"
 
+#include <glib/gi18n.h>
+
 /**
  * NautilusMenuSheet:
  *
@@ -262,6 +264,53 @@ nautilus_menu_sheet_init (NautilusMenuSheet *self)
     adw_navigation_view_set_vhomogeneous (self->navigation_view, FALSE);
     adw_dialog_set_child (ADW_DIALOG (self), GTK_WIDGET (self->navigation_view));
     adw_dialog_set_content_width (ADW_DIALOG (self), 360);
+}
+
+/**
+ * nautilus_menu_sheet_copy_model:
+ * @model: a menu
+ * @left_out: (array zero-terminated=1): actions which the copy doesn't have
+ *
+ * The actions which are next to the button that opens the sheet need not be in
+ * it again.
+ *
+ * Returns: (transfer full): a copy of @model as it is now
+ */
+GMenu *
+nautilus_menu_sheet_copy_model (GMenuModel         *model,
+                                const char * const *left_out)
+{
+    GMenu *copy = g_menu_new ();
+
+    for (int i = 0; i < g_menu_model_get_n_items (model); i++)
+    {
+        g_autoptr (GMenuItem) item = g_menu_item_new_from_model (model, i);
+        g_autoptr (GMenuModel) section = g_menu_model_get_item_link (model, i, G_MENU_LINK_SECTION);
+        g_autofree char *action = NULL;
+
+        g_menu_model_get_item_attribute (model, i, G_MENU_ATTRIBUTE_ACTION, "s", &action);
+        if (action != NULL && g_strv_contains (left_out, action))
+        {
+            continue;
+        }
+
+        if (section != NULL)
+        {
+            g_autoptr (GMenu) section_copy = nautilus_menu_sheet_copy_model (section, left_out);
+
+            g_menu_item_set_section (item, G_MENU_MODEL (section_copy));
+        }
+
+        if (g_strcmp0 (action, "view.copy") == 0)
+        {
+            /* "Copy" is the button which asks for a folder. */
+            g_menu_item_set_label (item, _("Copy to Clipboard"));
+        }
+
+        g_menu_append_item (copy, item);
+    }
+
+    return copy;
 }
 
 /**

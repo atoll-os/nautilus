@@ -59,6 +59,7 @@ struct _NautilusListBasePrivate
 
     gboolean narrow;
     gboolean selection_mode;
+    NautilusMode mode;
 
     /* Selecting a range by dragging a finger over the items */
     GtkGesture *touch_long_press;
@@ -283,6 +284,83 @@ can_select_many (NautilusListBase *self)
            nautilus_list_base_get_view_info (self).view_id != NAUTILUS_VIEW_NETWORK_ID;
 }
 
+/**
+ * nautilus_list_base_can_select_file:
+ * @self: a `NautilusListBase` instance
+ * @file: a file in the view
+ *
+ * Returns: whether @file can be among several selected files. An app which asks
+ * for files can't take a folder, and the other way round.
+ */
+gboolean
+nautilus_list_base_can_select_file (NautilusListBase *self,
+                                    NautilusFile     *file)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    switch (priv->mode)
+    {
+        case NAUTILUS_MODE_OPEN_FILES:
+        {
+            return !nautilus_file_opens_in_view (file);
+        }
+
+        case NAUTILUS_MODE_OPEN_FOLDERS:
+        {
+            return nautilus_file_opens_in_view (file);
+        }
+
+        default:
+        {
+            return TRUE;
+        }
+    }
+}
+
+/**
+ * nautilus_list_base_get_tap_action:
+ * @self: a `NautilusListBase` instance
+ * @file: the file which was tapped
+ *
+ * Returns: what a tap on @file does in a narrow window
+ */
+NautilusTapAction
+nautilus_list_base_get_tap_action (NautilusListBase *self,
+                                   NautilusFile     *file)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    if (priv->selection_mode && nautilus_list_base_can_select_file (self, file))
+    {
+        return NAUTILUS_TAP_TOGGLE;
+    }
+
+    if (nautilus_file_opens_in_view (file))
+    {
+        return NAUTILUS_TAP_OPEN;
+    }
+
+    switch (priv->mode)
+    {
+        case NAUTILUS_MODE_OPEN_FILES:
+        {
+            /* The app takes several files, so the first one doesn't end it. */
+            return NAUTILUS_TAP_TOGGLE;
+        }
+
+        case NAUTILUS_MODE_SAVE_FILE:
+        {
+            /* This only takes over the name, without asking to replace. */
+            return NAUTILUS_TAP_SELECT;
+        }
+
+        default:
+        {
+            return NAUTILUS_TAP_OPEN;
+        }
+    }
+}
+
 static guint
 find_position_of_file (NautilusListBase *self,
                        NautilusFile     *file)
@@ -345,7 +423,7 @@ nautilus_list_base_drag_select_begin (NautilusListBase *self,
     guint position;
     g_autoptr (GtkBitset) selection = NULL;
 
-    if (!can_select_many (self))
+    if (!can_select_many (self) || !nautilus_list_base_can_select_file (self, file))
     {
         return FALSE;
     }
@@ -407,7 +485,15 @@ nautilus_list_base_drag_select_update (NautilusListBase *self,
     selected = gtk_bitset_copy (priv->drag_base);
     if (priv->drag_selects)
     {
-        gtk_bitset_add_range_closed (selected, first, last);
+        for (guint i = first; i <= last; i++)
+        {
+            g_autoptr (NautilusViewItem) item = get_view_item (G_LIST_MODEL (priv->model), i);
+
+            if (nautilus_list_base_can_select_file (self, nautilus_view_item_get_file (item)))
+            {
+                gtk_bitset_add (selected, i);
+            }
+        }
     }
     else
     {
@@ -484,6 +570,14 @@ toggle_position (NautilusListBase *self,
 {
     NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
     GtkSelectionModel *model = GTK_SELECTION_MODEL (priv->model);
+
+    if (!priv->selection_mode)
+    {
+        /* The first of several files */
+        gtk_selection_model_select_item (model, position, TRUE);
+        nautilus_list_base_set_selection_mode (self, TRUE);
+        return;
+    }
 
     if (!gtk_selection_model_is_selected (model, position))
     {
@@ -721,23 +815,30 @@ on_item_click_pressed (GtkGestureClick *gesture,
     GdkModifierType modifiers;
     gboolean selection_mode;
     gboolean single_click;
+    gboolean tap;
+    NautilusTapAction tap_action = NAUTILUS_TAP_OPEN;
 
     button = gtk_gesture_single_get_current_button (GTK_GESTURE_SINGLE (gesture));
     modifiers = gtk_event_controller_get_current_event_state (GTK_EVENT_CONTROLLER (gesture));
     selection_mode = (modifiers & (GDK_CONTROL_MASK | GDK_SHIFT_MASK));
 
     /* There is no hover and no double tap habit on a phone, a tap opens. */
-    single_click = priv->single_click_mode ||
-                   (priv->narrow && is_touch_event (GTK_EVENT_CONTROLLER (gesture)));
+    tap = priv->narrow && is_touch_event (GTK_EVENT_CONTROLLER (gesture));
+    single_click = priv->single_click_mode || tap;
+
+    if (tap || priv->selection_mode)
+    {
+        tap_action = nautilus_list_base_get_tap_action (self, get_cell_file (cell));
+    }
 
     /* Before anything else, store event state to be read by other handlers. */
     nautilus_list_base_press_file (self, get_cell_file (cell));
     priv->deny_background_click = TRUE;
-    priv->toggle_on_release = (priv->selection_mode &&
+    priv->toggle_on_release = (tap_action == NAUTILUS_TAP_TOGGLE &&
                                button == GDK_BUTTON_PRIMARY &&
                                !selection_mode);
     priv->activate_on_release = (single_click &&
-                                 !priv->selection_mode &&
+                                 tap_action == NAUTILUS_TAP_OPEN &&
                                  button == GDK_BUTTON_PRIMARY &&
                                  n_press == 1 &&
                                  !selection_mode);
@@ -2041,6 +2142,23 @@ nautilus_list_base_set_selection_mode (NautilusListBase *self,
         g_clear_pointer (&priv->drag_base, gtk_bitset_unref);
     }
     g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_SELECTION_MODE]);
+}
+
+/**
+ * nautilus_list_base_set_mode:
+ * @self: a `NautilusListBase` instance
+ * @mode: what the window is for
+ *
+ * A file chooser reacts to touch differently: see
+ * nautilus_list_base_get_tap_action().
+ */
+void
+nautilus_list_base_set_mode (NautilusListBase *self,
+                             NautilusMode      mode)
+{
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    priv->mode = mode;
 }
 
 void
