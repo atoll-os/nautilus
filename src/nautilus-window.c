@@ -1204,7 +1204,10 @@ nautilus_window_show_operation_notification (NautilusWindow *window,
 
         target = g_variant_new_take_string (g_file_get_uri (folder_to_open));
 
-        adw_toast_set_button_label (toast, _("Open Folder"));
+        /* A narrow window needs the room for the text, which names the folder. */
+        adw_toast_set_button_label (toast,
+                                    nautilus_window_slot_get_narrow (window->active_slot) ?
+                                    _("Open") : _("Open Folder"));
         adw_toast_set_action_name (toast, "slot.open-location");
         adw_toast_set_action_target_value (toast, target);
     }
