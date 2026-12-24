@@ -8,6 +8,7 @@
 
 #include "nautilus-file.h"
 #include "nautilus-file-utilities.h"
+#include "nautilus-menu-sheet.h"
 #include "nautilus-scheme.h"
 #include "nautilus-ui-utilities.h"
 #include "nautilus-window-slot.h"
@@ -21,6 +22,7 @@ struct _NautilusViewControls
     AdwBin parent_instance;
 
     GtkWidget *view_split_button;
+    GtkWidget *narrow_buttons;
     GMenuModel *view_menu;
     GMenuModel *sort_section;
 
@@ -75,6 +77,7 @@ adjust_to_location (NautilusViewControls *self,
                         !nautilus_is_root_for_scheme (location, SCHEME_NETWORK_VIEW);
 
     gtk_widget_set_sensitive (self->view_split_button, has_menu);
+    gtk_widget_set_sensitive (self->narrow_buttons, has_menu);
 
     if (!has_menu)
     {
@@ -107,6 +110,18 @@ on_tooltip_changed (NautilusViewControls *self,
 }
 
 
+/* A split button opens its menu by itself, as a popover. In a narrow window two
+ * buttons take its place, the second one opens the sheet. */
+static void
+on_narrow_changed (NautilusViewControls *self)
+{
+    gboolean show_sheet = nautilus_menu_sheet_is_supported () &&
+                          nautilus_window_slot_get_narrow (self->window_slot);
+
+    gtk_widget_set_visible (self->view_split_button, !show_sheet);
+    gtk_widget_set_visible (self->narrow_buttons, show_sheet);
+}
+
 static void
 disconnect_toolbar_menu_sections_change_handler (NautilusViewControls *self)
 {
@@ -120,6 +135,9 @@ disconnect_toolbar_menu_sections_change_handler (NautilusViewControls *self)
                                           self);
     g_signal_handlers_disconnect_by_func (self->window_slot,
                                           G_CALLBACK (on_tooltip_changed),
+                                          self);
+    g_signal_handlers_disconnect_by_func (self->window_slot,
+                                          G_CALLBACK (on_narrow_changed),
                                           self);
 }
 
@@ -147,6 +165,9 @@ nautilus_view_controls_set_window_slot (NautilusViewControls *self,
                                   G_CALLBACK (adjust_to_location), self);
         g_signal_connect_swapped (self->window_slot, "notify::tooltip",
                                   G_CALLBACK (on_tooltip_changed), self);
+        on_narrow_changed (self);
+        g_signal_connect_swapped (self->window_slot, "notify::narrow",
+                                  G_CALLBACK (on_narrow_changed), self);
     }
 
     g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_WINDOW_SLOT]);
@@ -221,6 +242,44 @@ nautilus_view_controls_finalize (GObject *obj)
     G_OBJECT_CLASS (nautilus_view_controls_parent_class)->finalize (obj);
 }
 
+static GtkWidget *
+create_zoom_row (void)
+{
+    GtkWidget *box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+    const char *buttons[][3] =
+    {
+        { "zoom-out-symbolic", "view.zoom-out", N_("Zoom Out") },
+        { "zoom-in-symbolic", "view.zoom-in", N_("Zoom In") },
+    };
+
+    for (guint i = 0; i < G_N_ELEMENTS (buttons); i++)
+    {
+        GtkWidget *button = gtk_button_new_from_icon_name (buttons[i][0]);
+
+        gtk_actionable_set_action_name (GTK_ACTIONABLE (button), buttons[i][1]);
+        gtk_widget_set_tooltip_text (button, _(buttons[i][2]));
+        gtk_widget_set_hexpand (button, TRUE);
+        gtk_widget_set_size_request (button, -1, 50);
+        gtk_widget_add_css_class (button, "flat");
+        gtk_box_append (GTK_BOX (box), button);
+    }
+
+    return box;
+}
+
+static void
+on_options_clicked (NautilusViewControls *self)
+{
+    AdwDialog *sheet = nautilus_window_slot_create_menu_sheet (self->window_slot,
+                                                               _("View Options"), self->view_menu);
+
+    g_return_if_fail (sheet != NULL);
+
+    /* Both buttons are in one row, the other item then has none. */
+    nautilus_menu_sheet_set_custom_child (sheet, "zoom-out", create_zoom_row ());
+    adw_dialog_present (sheet, GTK_WIDGET (self));
+}
+
 static void
 nautilus_view_controls_class_init (NautilusViewControlsClass *klass)
 {
@@ -243,6 +302,8 @@ nautilus_view_controls_class_init (NautilusViewControlsClass *klass)
                                                  "/org/gnome/nautilus/ui/nautilus-view-controls.ui");
     gtk_widget_class_bind_template_child (widget_class, NautilusViewControls, view_menu);
     gtk_widget_class_bind_template_child (widget_class, NautilusViewControls, view_split_button);
+    gtk_widget_class_bind_template_child (widget_class, NautilusViewControls, narrow_buttons);
+    gtk_widget_class_bind_template_callback (widget_class, on_options_clicked);
 }
 
 static void
