@@ -28,11 +28,13 @@ Sorted by how much it matters:
 | A long press selects a file and starts selection mode. Dragging on selects a range and scrolls at the edges; a tap adds or removes a file | "Select Items" in the menu |
 | The header shows the number of files, with Cancel and Select All | Escape, Ctrl+A |
 | A bar at the bottom has Share, Copy, Move, Trash and More; in the trash Restore, Delete and More | the shortcuts |
-| More is the context menu as a sheet with high rows, without what the bar has | right click, menu key |
+| Every menu is a sheet at the bottom with rows of 50 px: of a file, of the folder ("⋮" and its background), of a folder in the path, of a place in the sidebar, the main menu and the view options | - |
+| More is the menu of the file, without what the bar has | right click, menu key |
+| The view options have a button of their own; before, it was the 20 px wide half of another | - |
 | A swipe from the edge goes back, or ends selection mode. An arrow shows from where on lifting the finger does it. Without anything to go back to, the swipe opens the sidebar | the buttons |
 | Recent files have a button in the bottom bar | the sidebar |
-| Renaming is a sheet at the bottom | - |
-| Messages are short enough to read next to their button: "Moved to Trash", "Now in “Holiday”" | screen readers hear the whole message |
+| Renaming is a sheet at the bottom, for a bookmark a dialog | - |
+| Messages are above the bottom bar, so that it stays usable, and short enough to read next to their button: "Moved to Trash", "Now in “Holiday”" | screen readers hear the whole message |
 | The list has one column with size and date below the name | - |
 | The dialog about a file that exists has its buttons below each other at the bottom | - |
 
@@ -47,6 +49,8 @@ In the file chooser, which other apps open too:
 | Copy, Move and Extract to… ask for the folder here, and end with "Copy", "Move" or "Extract". Before, GTK showed its own dialog, which is wider than a phone | - |
 | When a folder is asked for, files are dimmed and a tap on them does nothing | - |
 
+The menus in the chooser are the same sheets. The chooser is a window of its own, so there is never a sheet on a sheet.
+
 Only Files itself got GTK's dialog there. It is what the desktop portal opens to choose a file, so it turns the portal
 off for itself (`gxdp_init_gtk`). Other apps with GTK 4 use the portal without any setting and get the chooser above,
 also outside of a sandbox.
@@ -57,6 +61,16 @@ and deleting from the trash asks first: nothing deletes files faster than before
 The gesture belongs to the file that was touched, not to its place on the screen. If files change while the finger is
 down, the range stays with the files it had, and a tap on a place where another file is by now does nothing.
 
+## The menus and Priel
+
+The sheet is `PrielMenuSheet` of [Priel](https://github.com/atoll-os/priel). `src/nautilus-menu-sheet.c` is the only
+file that knows about it. The meson option `priel` is a feature and `auto` by default; without Priel all menus are
+popovers, also in a narrow window, and everything else stays.
+
+The width decides, not the pointer: also a right click or the menu key opens a sheet in a narrow window. The
+sheet doesn't show shortcuts; they work as before and are listed in "Keyboard Shortcuts". While it is open the
+selection stays, and the action runs when it has closed, with the focus back in the view.
+
 ## Left out
 
 - **A share sheet with apps.** There is no portal for it. Share offers e-mail (if there is a mail app), another app and
@@ -66,8 +80,8 @@ down, the range stays with the files it had, and a tap on a place where another 
 ## Known limits
 
 - Held sideways, a phone gets the layout for wide windows, with its double tap.
-- At 150 % text size a long word in the bar gets smaller, down to 70 %, so that it still fits. The button "Open Folder" in a message can still
-  be cut in German at that size.
+- At 150 % text size a long word in the bar gets smaller, down to 70 %, so that it still fits.
+- "Open With…" is still GTK's list of apps, with small rows.
+- Holding the back button shows the history as a popover.
 - A long press no longer opens the context menu of a file in a narrow window; it is in More.
 - The header's buttons are 34 px, as everywhere in Files.
-- The menu "⋮" is still a popover.
