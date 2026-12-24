@@ -123,6 +123,7 @@ struct _NautilusWindow
 
     /* Notifications */
     AdwToastOverlay *toast_overlay;
+    AdwToastOverlay *narrow_toast_overlay;
     AdwToast *last_undo_toast;
 
     /* Toolbar */
@@ -1082,6 +1083,17 @@ create_toast (NautilusWindow *window,
     return toast;
 }
 
+/* In a narrow window the actions are at the bottom. A message must not cover
+ * them, so it shows above. */
+static void
+add_toast (NautilusWindow *window,
+           AdwToast       *toast)
+{
+    gboolean narrow = adw_overlay_split_view_get_collapsed (ADW_OVERLAY_SPLIT_VIEW (window->split_view));
+
+    adw_toast_overlay_add_toast (narrow ? window->narrow_toast_overlay : window->toast_overlay, toast);
+}
+
 static void
 nautilus_window_on_undo_changed (NautilusFileUndoManager *manager,
                                  NautilusWindow          *window)
@@ -1151,7 +1163,7 @@ nautilus_window_on_undo_changed (NautilusFileUndoManager *manager,
             adw_toast_set_action_name (toast, "win.undo");
             adw_toast_set_priority (toast, ADW_TOAST_PRIORITY_HIGH);
             g_set_weak_pointer (&window->last_undo_toast, toast);
-            adw_toast_overlay_add_toast (window->toast_overlay, toast);
+            add_toast (window, toast);
         }
     }
 }
@@ -1197,7 +1209,7 @@ nautilus_window_show_operation_notification (NautilusWindow *window,
         adw_toast_set_action_target_value (toast, target);
     }
 
-    adw_toast_overlay_add_toast (window->toast_overlay, toast);
+    add_toast (window, toast);
 }
 
 static gboolean
@@ -1980,6 +1992,7 @@ nautilus_window_class_init (NautilusWindowClass *class)
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, delete_button);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, places_sidebar);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, toast_overlay);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, narrow_toast_overlay);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, tab_overview);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, tab_view);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, tab_bar);
