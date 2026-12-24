@@ -7082,6 +7082,25 @@ present_menu_sheet (NautilusFilesView *self,
     return TRUE;
 }
 
+/* For the menus at a file or at the background. As with their popovers, the
+ * focus then is in the view, even if a button had it before. */
+static gboolean
+present_context_menu_sheet (NautilusFilesView *self,
+                            const char        *title,
+                            GMenuModel        *model)
+{
+    if (!nautilus_menu_sheet_is_supported () ||
+        !nautilus_window_slot_get_narrow (self->slot))
+    {
+        return FALSE;
+    }
+
+    /* The sheet gives the focus back to where it was. */
+    gtk_widget_grab_focus (GTK_WIDGET (self));
+
+    return present_menu_sheet (self, title, model);
+}
+
 /* The name of the file, or how many there are */
 static char *
 get_selection_title (NautilusFilesView *self)
@@ -8570,7 +8589,12 @@ nautilus_files_view_pop_up_selection_context_menu (NautilusFilesView *self,
      */
     update_context_menus_if_pending (self);
 
-    pop_up_selection_menu (self, G_MENU_MODEL (self->selection_menu_model), point);
+    g_autofree char *title = get_selection_title (self);
+
+    if (!present_context_menu_sheet (self, title, G_MENU_MODEL (self->selection_menu_model)))
+    {
+        pop_up_selection_menu (self, G_MENU_MODEL (self->selection_menu_model), point);
+    }
 }
 
 static void
@@ -8595,6 +8619,12 @@ nautilus_files_view_pop_up_background_context_menu (NautilusFilesView *self,
      * etc. states by forcing menus to update now.
      */
     update_context_menus_if_pending (self);
+
+    if (present_context_menu_sheet (self, nautilus_window_slot_get_title (self->slot),
+                                    G_MENU_MODEL (self->background_menu_model)))
+    {
+        return;
+    }
 
     /* Destroy old popover and create a new one, to avoid duplicate submenu bugs
      * and showing old model temporarily. We don't do this when popover is
