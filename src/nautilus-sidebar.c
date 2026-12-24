@@ -32,6 +32,7 @@
 #include "nautilus-file-operations.h"
 #include "nautilus-file-utilities.h"
 #include "nautilus-global-preferences.h"
+#include "nautilus-menu-sheet.h"
 #include "nautilus-properties.h"
 #include "nautilus-scheme.h"
 #include "nautilus-sidebar-row.h"
@@ -1876,30 +1877,21 @@ open_shortcut_cb (GSimpleAction *action,
     open_row (sidebar->context_row, flags);
 }
 
-static void
-rename_entry_changed (GtkEntry        *entry,
-                      NautilusSidebar *sidebar)
+/* Whether another bookmark than the one to be renamed has the name */
+static gboolean
+bookmark_name_is_taken (NautilusSidebar *sidebar,
+                        const char      *new_name)
 {
-    NautilusSidebarRowType type;
-    char *name;
-    char *uri;
-    const char *new_name;
     gboolean found = FALSE;
-    GtkWidget *row;
 
-    new_name = gtk_editable_get_text (GTK_EDITABLE (sidebar->rename_entry));
-
-    if (strcmp (new_name, "") == 0)
-    {
-        gtk_widget_set_sensitive (sidebar->rename_button, FALSE);
-        gtk_label_set_label (GTK_LABEL (sidebar->rename_error), "");
-        return;
-    }
-
-    for (row = gtk_widget_get_first_child (GTK_WIDGET (sidebar->list_box));
+    for (GtkWidget *row = gtk_widget_get_first_child (GTK_WIDGET (sidebar->list_box));
          row != NULL && !found;
          row = gtk_widget_get_next_sibling (row))
     {
+        NautilusSidebarRowType type;
+        g_autofree char *name = NULL;
+        g_autofree char *uri = NULL;
+
         if (!GTK_IS_LIST_BOX_ROW (row))
         {
             continue;
@@ -1911,20 +1903,50 @@ rename_entry_changed (GtkEntry        *entry,
                       "label", &name,
                       NULL);
 
-        if (type == NAUTILUS_SIDEBAR_ROW_BOOKMARK &&
-            strcmp (uri, sidebar->rename_uri) != 0 &&
-            strcmp (new_name, name) == 0)
-        {
-            found = TRUE;
-        }
-
-        g_free (uri);
-        g_free (name);
+        found = (type == NAUTILUS_SIDEBAR_ROW_BOOKMARK &&
+                 strcmp (uri, sidebar->rename_uri) != 0 &&
+                 strcmp (new_name, name) == 0);
     }
+
+    return found;
+}
+
+static void
+rename_entry_changed (GtkEntry        *entry,
+                      NautilusSidebar *sidebar)
+{
+    const char *new_name = gtk_editable_get_text (GTK_EDITABLE (sidebar->rename_entry));
+
+    if (strcmp (new_name, "") == 0)
+    {
+        gtk_widget_set_sensitive (sidebar->rename_button, FALSE);
+        gtk_label_set_label (GTK_LABEL (sidebar->rename_error), "");
+        return;
+    }
+
+    gboolean found = bookmark_name_is_taken (sidebar, new_name);
 
     gtk_widget_set_sensitive (sidebar->rename_button, !found);
     gtk_label_set_label (GTK_LABEL (sidebar->rename_error),
                          found ? _("This name is already taken") : "");
+}
+
+static void
+set_bookmark_name (NautilusSidebar *sidebar,
+                   const char      *uri,
+                   const char      *name)
+{
+    g_autoptr (GFile) file = g_file_new_for_uri (uri);
+    NautilusBookmark *bookmark = nautilus_bookmark_list_get_bookmark (sidebar->bookmark_list,
+                                                                      file);
+
+    if (bookmark == NULL)
+    {
+        g_warning ("Tried to rename non-existent bookmark of %s", uri);
+        return;
+    }
+
+    nautilus_bookmark_set_name (bookmark, name);
 }
 
 static void
@@ -1933,22 +1955,13 @@ do_rename (GtkButton       *button,
 {
     g_autofree char *uri = g_steal_pointer (&sidebar->rename_uri);
     g_autofree char *new_text = g_strdup (gtk_editable_get_text (GTK_EDITABLE (sidebar->rename_entry)));
-    g_autoptr (GFile) file = g_file_new_for_uri (uri);
-    NautilusBookmark *bookmark = nautilus_bookmark_list_get_bookmark (sidebar->bookmark_list,
-                                                                      file);
 
     if (sidebar->rename_popover)
     {
         gtk_popover_popdown (GTK_POPOVER (sidebar->rename_popover));
     }
 
-    if (bookmark == NULL)
-    {
-        g_warning ("Tried to rename non-existent bookmark of %s", sidebar->rename_uri);
-        return;
-    }
-
-    nautilus_bookmark_set_name (bookmark, new_text);
+    set_bookmark_name (sidebar, uri, new_text);
 }
 
 static void
@@ -2132,6 +2145,73 @@ show_rename_popover (NautilusSidebarRow *row)
 }
 
 static void
+on_rename_dialog_text_changed (NautilusSidebar *sidebar,
+                               GtkEditable     *entry)
+{
+    AdwAlertDialog *dialog = ADW_ALERT_DIALOG (gtk_widget_get_ancestor (GTK_WIDGET (entry),
+                                                                        ADW_TYPE_ALERT_DIALOG));
+    const char *name = gtk_editable_get_text (entry);
+    gboolean found = bookmark_name_is_taken (sidebar, name);
+
+    adw_alert_dialog_set_response_enabled (dialog, "rename", *name != '\0' && !found);
+    adw_alert_dialog_set_body (dialog, found ? _("This name is already taken") : "");
+}
+
+static void
+on_rename_dialog_response (NautilusSidebar *sidebar,
+                           const char      *response,
+                           AdwAlertDialog  *dialog)
+{
+    GtkEditable *entry = g_object_get_data (G_OBJECT (dialog), "entry");
+
+    if (g_str_equal (response, "rename"))
+    {
+        set_bookmark_name (sidebar, sidebar->rename_uri, gtk_editable_get_text (entry));
+    }
+}
+
+/* A popover next to the row has too little room on a phone, and it would close
+ * together with the sheet that has the menu of the row. */
+static void
+present_rename_dialog (NautilusSidebar    *sidebar,
+                       NautilusSidebarRow *row)
+{
+    g_autofree char *name = NULL;
+    g_autofree char *uri = NULL;
+    AdwDialog *dialog = adw_alert_dialog_new (_("Rename Bookmark"), NULL);
+    GtkWidget *list = gtk_list_box_new ();
+    GtkWidget *entry = adw_entry_row_new ();
+
+    g_object_get (row, "label", &name, "uri", &uri, NULL);
+    g_set_str (&sidebar->rename_uri, uri);
+
+    adw_preferences_row_set_title (ADW_PREFERENCES_ROW (entry), _("Name"));
+    gtk_editable_set_text (GTK_EDITABLE (entry), name);
+    adw_entry_row_set_activates_default (ADW_ENTRY_ROW (entry), TRUE);
+    gtk_list_box_set_selection_mode (GTK_LIST_BOX (list), GTK_SELECTION_NONE);
+    gtk_widget_add_css_class (list, "boxed-list");
+    gtk_list_box_append (GTK_LIST_BOX (list), entry);
+
+    adw_alert_dialog_set_extra_child (ADW_ALERT_DIALOG (dialog), list);
+    adw_alert_dialog_add_responses (ADW_ALERT_DIALOG (dialog),
+                                    "cancel", _("_Cancel"),
+                                    "rename", _("_Rename"),
+                                    NULL);
+    adw_alert_dialog_set_response_appearance (ADW_ALERT_DIALOG (dialog), "rename",
+                                              ADW_RESPONSE_SUGGESTED);
+    adw_alert_dialog_set_default_response (ADW_ALERT_DIALOG (dialog), "rename");
+    adw_dialog_set_focus (dialog, entry);
+
+    g_object_set_data (G_OBJECT (dialog), "entry", entry);
+    g_signal_connect_object (entry, "changed",
+                             G_CALLBACK (on_rename_dialog_text_changed), sidebar, G_CONNECT_SWAPPED);
+    g_signal_connect_object (dialog, "response",
+                             G_CALLBACK (on_rename_dialog_response), sidebar, G_CONNECT_SWAPPED);
+
+    adw_dialog_present (dialog, GTK_WIDGET (sidebar));
+}
+
+static void
 rename_bookmark (NautilusSidebarRow *row)
 {
     NautilusSidebarRowType type;
@@ -2140,6 +2220,17 @@ rename_bookmark (NautilusSidebarRow *row)
 
     if (type != NAUTILUS_SIDEBAR_ROW_BOOKMARK)
     {
+        return;
+    }
+
+    g_autoptr (NautilusSidebar) sidebar = NULL;
+
+    g_object_get (row, "sidebar", &sidebar, NULL);
+
+    if (sidebar->window_slot != NULL &&
+        nautilus_window_slot_get_narrow (sidebar->window_slot))
+    {
+        present_rename_dialog (sidebar, row);
         return;
     }
 
@@ -3133,6 +3224,50 @@ create_row_popover (NautilusSidebar    *sidebar,
     setup_popover_shadowing (sidebar->popover, sidebar);
 }
 
+/* The same menu as a sheet, or FALSE if it is to be a popover */
+static gboolean
+present_row_menu_sheet (NautilusSidebar    *sidebar,
+                        NautilusSidebarRow *row)
+{
+    if (sidebar->window_slot == NULL || sidebar->popover == NULL)
+    {
+        return FALSE;
+    }
+
+    GMenuModel *model = gtk_popover_menu_get_menu_model (GTK_POPOVER_MENU (sidebar->popover));
+    g_autofree char *label = NULL;
+
+    g_object_get (row, "label", &label, NULL);
+
+    AdwDialog *sheet = nautilus_window_slot_create_menu_sheet (sidebar->window_slot, label, model);
+
+    if (sheet == NULL)
+    {
+        return FALSE;
+    }
+
+    nautilus_menu_sheet_add_action_group (sheet, "row", sidebar->row_actions);
+
+#ifdef HAVE_CLOUDPROVIDERS
+    g_autoptr (CloudProvidersAccount) account = NULL;
+
+    g_object_get (row, "cloud-provider-account", &account, NULL);
+
+    GActionGroup *account_actions = account != NULL ?
+                                    cloud_providers_account_get_action_group (account) :
+                                    NULL;
+
+    if (account_actions != NULL)
+    {
+        nautilus_menu_sheet_add_action_group (sheet, "cloudprovider", account_actions);
+    }
+#endif
+
+    adw_dialog_present (sheet, GTK_WIDGET (row));
+
+    return TRUE;
+}
+
 static void
 show_row_popover (NautilusSidebarRow *row,
                   double              x,
@@ -3147,6 +3282,13 @@ show_row_popover (NautilusSidebarRow *row,
 
     sidebar->context_row = row;
     create_row_popover (sidebar, row);
+
+    if (present_row_menu_sheet (sidebar, row))
+    {
+        g_clear_pointer (&sidebar->popover, gtk_widget_unparent);
+        g_object_unref (sidebar);
+        return;
+    }
 
     if ((x == -1 && y == -1) ||
         !gtk_widget_compute_point (GTK_WIDGET (row), GTK_WIDGET (sidebar),
