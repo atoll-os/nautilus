@@ -324,6 +324,9 @@ static void     nautilus_files_view_display_selection_info (NautilusFilesView *v
 static char *   nautilus_files_view_get_uri (NautilusFilesView *view);
 static gboolean nautilus_files_view_should_show_file (NautilusFilesView *view,
                                                       NautilusFile      *file);
+static void pop_up_selection_menu (NautilusFilesView *self,
+                                   GMenuModel        *model,
+                                   graphene_point_t  *point);
 static void nautilus_files_view_pop_up_selection_context_menu (NautilusFilesView *view,
                                                                graphene_point_t  *point);
 static void nautilus_files_view_pop_up_background_context_menu (NautilusFilesView *view,
@@ -7055,15 +7058,40 @@ action_template_empty (GSimpleAction *action,
     nautilus_files_view_new_file (self, NULL, NULL);
 }
 
-static void
+/* Returns FALSE if the menu is to be a popover, as in a wide window. */
+static gboolean
 present_menu_sheet (NautilusFilesView *self,
                     const char        *title,
                     GMenuModel        *model)
 {
-    NautilusMenuSheet *sheet = nautilus_menu_sheet_new (title, model, "view",
-                                                        self->view_action_group);
+    if (!nautilus_window_slot_get_narrow (self->slot))
+    {
+        return FALSE;
+    }
 
-    adw_dialog_present (ADW_DIALOG (sheet), GTK_WIDGET (self));
+    AdwDialog *sheet = nautilus_menu_sheet_new (title, model);
+
+    if (sheet == NULL)
+    {
+        return FALSE;
+    }
+
+    nautilus_menu_sheet_add_action_group (sheet, "view", self->view_action_group);
+    adw_dialog_present (sheet, GTK_WIDGET (self));
+
+    return TRUE;
+}
+
+/* The name of the file, or how many there are */
+static char *
+get_selection_title (NautilusFilesView *self)
+{
+    g_autolist (NautilusFile) selection = nautilus_files_view_get_selection (self);
+    guint count = g_list_length (selection);
+
+    return count == 1 ?
+           g_strdup (nautilus_file_get_display_name (selection->data)) :
+           g_strdup_printf (ngettext ("%'d Selected", "%'d Selected", count), count);
 }
 
 static void
@@ -7072,25 +7100,14 @@ action_show_more_actions (GSimpleAction *action,
                           gpointer       user_data)
 {
     NautilusFilesView *self = NAUTILUS_FILES_VIEW (user_data);
-    g_autolist (NautilusFile) selection = nautilus_files_view_get_selection (self);
-    guint count = g_list_length (selection);
-    g_autofree char *title = NULL;
+    g_autoptr (GtkBitset) selection = gtk_selection_model_get_selection (GTK_SELECTION_MODEL (self->model));
 
-    if (selection == NULL)
+    if (gtk_bitset_is_empty (selection))
     {
         return;
     }
 
     update_context_menus_if_pending (self);
-
-    if (count == 1)
-    {
-        title = g_strdup (nautilus_file_get_display_name (selection->data));
-    }
-    else
-    {
-        title = g_strdup_printf (ngettext ("%'d Selected", "%'d Selected", count), count);
-    }
 
     /* What the bar next to "More" has */
     const char * const in_bar[] =
@@ -7104,8 +7121,12 @@ action_show_more_actions (GSimpleAction *action,
     };
     g_autoptr (GMenu) model = nautilus_menu_sheet_copy_model (G_MENU_MODEL (self->selection_menu_model),
                                                               in_bar);
+    g_autofree char *title = get_selection_title (self);
 
-    present_menu_sheet (self, title, G_MENU_MODEL (model));
+    if (!present_menu_sheet (self, title, G_MENU_MODEL (model)))
+    {
+        pop_up_selection_menu (self, G_MENU_MODEL (model), NULL);
+    }
 }
 
 static void
@@ -7130,7 +7151,10 @@ action_share (GSimpleAction *action,
         g_menu_append_item (menu, item);
     }
 
-    present_menu_sheet (self, _("Share"), G_MENU_MODEL (menu));
+    if (!present_menu_sheet (self, _("Share"), G_MENU_MODEL (menu)))
+    {
+        pop_up_selection_menu (self, G_MENU_MODEL (menu), NULL);
+    }
 }
 
 static void
@@ -8494,16 +8518,10 @@ nautilus_files_view_update_toolbar_menus (NautilusFilesView *self)
 }
 
 static void
-nautilus_files_view_pop_up_selection_context_menu (NautilusFilesView *self,
-                                                   graphene_point_t  *point)
+pop_up_selection_menu (NautilusFilesView *self,
+                       GMenuModel        *model,
+                       graphene_point_t  *point)
 {
-    g_assert (NAUTILUS_IS_FILES_VIEW (self));
-
-    /* Make the context menu items not flash as they update to proper disabled,
-     * etc. states by forcing menus to update now.
-     */
-    update_context_menus_if_pending (self);
-
     /* Destroy old popover and create a new one, to avoid duplicate submenu bugs
      * and showing old model temporarily. We don't do this when popover is
      * closed because it wouldn't activate the actions then. */
@@ -8519,8 +8537,7 @@ nautilus_files_view_pop_up_selection_context_menu (NautilusFilesView *self,
     gtk_popover_set_has_arrow (GTK_POPOVER (self->selection_menu), FALSE);
     gtk_widget_set_halign (self->selection_menu, GTK_ALIGN_START);
 
-    gtk_popover_menu_set_menu_model (GTK_POPOVER_MENU (self->selection_menu),
-                                     G_MENU_MODEL (self->selection_menu_model));
+    gtk_popover_menu_set_menu_model (GTK_POPOVER_MENU (self->selection_menu), model);
 
     if (point == NULL)
     {
@@ -8540,6 +8557,20 @@ nautilus_files_view_pop_up_selection_context_menu (NautilusFilesView *self,
                                      &(GdkRectangle){ point->x, point->y, 0, 0 });
     }
     gtk_popover_popup (GTK_POPOVER (self->selection_menu));
+}
+
+static void
+nautilus_files_view_pop_up_selection_context_menu (NautilusFilesView *self,
+                                                   graphene_point_t  *point)
+{
+    g_assert (NAUTILUS_IS_FILES_VIEW (self));
+
+    /* Make the context menu items not flash as they update to proper disabled,
+     * etc. states by forcing menus to update now.
+     */
+    update_context_menus_if_pending (self);
+
+    pop_up_selection_menu (self, G_MENU_MODEL (self->selection_menu_model), point);
 }
 
 static void

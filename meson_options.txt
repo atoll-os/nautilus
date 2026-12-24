@@ -45,6 +45,12 @@ option(
   deprecated: {'true': 'enabled', 'false': 'disabled'},
   description: 'Enable the cloudproviders support',
 )
+option(
+  'priel',
+  type: 'feature',
+  value: 'auto',
+  description: 'Show menus as bottom sheets in narrow windows, with the Priel widgets',
+)
 ################
 # End features #
 ################
