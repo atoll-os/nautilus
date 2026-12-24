@@ -33,6 +33,7 @@
 #include "nautilus-file-utilities.h"
 #include "nautilus-global-preferences.h"
 #include "nautilus-icon-names.h"
+#include "nautilus-menu-sheet.h"
 #include "nautilus-scheme.h"
 #include "nautilus-trash-monitor.h"
 #include "nautilus-ui-utilities.h"
@@ -279,6 +280,34 @@ on_scroll (GtkEventControllerScroll *scroll,
 }
 
 
+/* Called before each opening. Without a popover the button leaves it to us. */
+static void
+create_current_view_popup (GtkMenuButton *button,
+                           gpointer       user_data)
+{
+    NautilusPathBar *self = NAUTILUS_PATH_BAR (user_data);
+    AdwDialog *sheet = NULL;
+
+    if (self->slot != NULL)
+    {
+        sheet = nautilus_window_slot_create_menu_sheet (self->slot,
+                                                        nautilus_window_slot_get_title (self->slot),
+                                                        G_MENU_MODEL (self->current_view_menu));
+    }
+
+    if (sheet != NULL)
+    {
+        gtk_menu_button_set_popover (button, NULL);
+        g_signal_connect_object (sheet, "closed",
+                                 G_CALLBACK (gtk_menu_button_popdown), button, G_CONNECT_SWAPPED);
+        adw_dialog_present (sheet, GTK_WIDGET (button));
+    }
+    else if (gtk_menu_button_get_popover (button) == NULL)
+    {
+        gtk_menu_button_set_popover (button, GTK_WIDGET (self->current_view_menu_popover));
+    }
+}
+
 static void
 nautilus_path_bar_init (NautilusPathBar *self)
 {
@@ -341,6 +370,8 @@ nautilus_path_bar_init (NautilusPathBar *self)
 
     gtk_menu_button_set_popover (GTK_MENU_BUTTON (self->current_view_menu_button),
                                  GTK_WIDGET (self->current_view_menu_popover));
+    gtk_menu_button_set_create_popup_func (GTK_MENU_BUTTON (self->current_view_menu_button),
+                                           create_current_view_popup, self, NULL);
     bind_current_view_menu_model_to_popover (self);
 
     gtk_widget_add_css_class (GTK_WIDGET (self), "linked");
@@ -586,6 +617,17 @@ button_clicked_cb (GtkButton *button,
 static void
 real_pop_up_pathbar_context_menu (NautilusPathBar *self)
 {
+    AdwDialog *sheet = nautilus_window_slot_create_menu_sheet (self->slot,
+                                                               nautilus_file_get_display_name (self->context_menu_file),
+                                                               G_MENU_MODEL (self->button_menu));
+
+    if (sheet != NULL)
+    {
+        nautilus_menu_sheet_add_action_group (sheet, "pathbar", self->action_group);
+        adw_dialog_present (sheet, GTK_WIDGET (self));
+        return;
+    }
+
     gtk_popover_popup (GTK_POPOVER (self->button_menu_popover));
 }
 

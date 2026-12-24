@@ -311,6 +311,7 @@ nautilus_deps = [
   libportal,
   libportal_gtk4,
   nautilus_extension,
+  priel,
   selinux,
   tinysparql,
 ]

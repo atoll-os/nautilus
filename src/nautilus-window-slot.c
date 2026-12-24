@@ -32,6 +32,7 @@
 #include "nautilus-fd-holder.h"
 #include "nautilus-files-view.h"
 #include "nautilus-location-banner.h"
+#include "nautilus-menu-sheet.h"
 #include "nautilus-mime-actions.h"
 #include "nautilus-query.h"
 #include "nautilus-query-editor.h"
@@ -576,6 +577,40 @@ gboolean
 nautilus_window_slot_get_narrow (NautilusWindowSlot *self)
 {
     return self->narrow;
+}
+
+/**
+ * nautilus_window_slot_create_menu_sheet:
+ * @self: a slot
+ * @title: what the menu is about
+ * @model: the menu
+ *
+ * The sheet finds the actions of the slot and of its view, besides those of the
+ * window and the application.
+ *
+ * Returns: (transfer floating) (nullable): the menu as a sheet, or %NULL if it
+ *   is to be a popover menu, which is so in all but narrow windows
+ */
+AdwDialog *
+nautilus_window_slot_create_menu_sheet (NautilusWindowSlot *self,
+                                        const char         *title,
+                                        GMenuModel         *model)
+{
+    AdwDialog *sheet = self->narrow ? nautilus_menu_sheet_new (title, model) : NULL;
+
+    if (sheet == NULL)
+    {
+        return NULL;
+    }
+
+    nautilus_menu_sheet_add_action_group (sheet, "slot", self->slot_action_group);
+    if (self->content_view != NULL)
+    {
+        nautilus_menu_sheet_add_action_group (sheet, "view",
+                                              nautilus_files_view_get_private_action_group (self->content_view));
+    }
+
+    return sheet;
 }
 
 void

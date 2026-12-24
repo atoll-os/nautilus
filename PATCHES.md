@@ -22,17 +22,28 @@ one there is done by hand, not by an agent.
 | files-view: Rename in a sheet in narrow windows | Atoll | carried |
 | window: Swipe back from the edge | Atoll | carried |
 | window: Add recent files to the bottom bar | Atoll | carried |
+| menu-sheet: Use the sheet of Priel | Atoll | carried, replaces most of "Show a menu as a bottom sheet" |
+| files-view: Show context menus as sheets | Atoll | carried |
+| window: Show the main menu as a sheet | Atoll | carried |
+| pathbar: Show menus as sheets | Atoll | carried |
+| view-controls: Show the options as a sheet | Atoll | carried |
+| sidebar: Show menus of places as sheets | Atoll | carried |
+| window: Show messages above the bottom bar | Atoll | carried |
+| window: Shorten the button of a message | Atoll | carried |
+| files-view: End selection mode after copying | Atoll | carried |
+| tests: Cover menus and messages when narrow | Atoll | carried |
 | Update German translation | Atoll | carried |
 | docs: Describe Atoll's changes | Atoll | stays here |
 
 What they change and why is in [docs/atoll-mobile.md](docs/atoll-mobile.md).
 
 `meson test` covers the selection by touch, also when files come and go under the finger, the columns of a narrow list,
-taps in the file chooser, the folder for "Move to…", the swipe back and renaming (`test-files-view`, `/view/touch`)
-and the sheet (`test-menu-sheet`).
+taps in the file chooser, the folder for "Move to…", the swipe back and renaming (`test-files-view`, `/view/touch`),
+the copy of a menu (`test-menu-sheet`), and the menus, messages and recent files of a narrow window (`test-window`; its
+tests of the menus need Priel).
 
-## No Priel
+## Priel
 
-[Priel](https://github.com/atoll-os/priel) 0.0.3 has a selection gesture, but not for `GtkColumnView` and `GtkGridView`,
-which are the two views of Files, and its selection does not yet survive changes of the model. So the gesture here is
-written on GTK alone, and there is no build option for Priel.
+[Priel](https://github.com/atoll-os/priel) 0.0.5 or later is optional, with the meson option `priel`. Files uses its
+`PrielMenuSheet`. It doesn't use the selection gesture of Priel: that one is not for `GtkColumnView` and `GtkGridView`,
+which are the two views of Files, and its selection did not survive changes of the model when it was written.

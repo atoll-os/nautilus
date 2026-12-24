@@ -131,6 +131,7 @@ blueprint_cmd = find_program('blueprint-compiler', required : true, version : '>
 gi_docgen = find_program('gi-docgen', required: get_option('docs'))
 selinux = dependency('libselinux', version: '>= 2.0', required: get_option('selinux'))
 cloudproviders = dependency('cloudproviders', version: '>= 0.3.1', required: get_option('cloudproviders'))
+priel = dependency('priel-0', version: '>= 0.0.5', required: get_option('priel'))
 if get_option('extensions')
   gexiv = dependency('gexiv2-0.16', version: '>= 0.16.0')
   gdkpixbuf = dependency('gdk-pixbuf-2.0', version: '>= 2.30.0')
@@ -178,6 +179,7 @@ conf.set_quoted('VERSION', version_string)
 
 conf.set('HAVE_SELINUX', selinux.found())
 conf.set('HAVE_CLOUDPROVIDERS', cloudproviders.found())
+conf.set('HAVE_PRIEL', priel.found())
 
 conf.set('HAVE_MALLOC_TRIM', cc.has_function('malloc_trim'))
 
@@ -257,6 +259,7 @@ summary(
   {
     'Extensions': get_option('extensions'),
     'Cloud providers support': cloudproviders.found(),
+    'Menus as sheets': priel.found(),
     'SELinux support': selinux.found(),
   },
   section: 'Features',

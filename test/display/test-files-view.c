@@ -1650,7 +1650,19 @@ test_move_to_in_narrow_window (void)
     ITER_CONTEXT_WHILE (find_folder_chooser (window) != NULL);
     g_assert_true (g_file_query_exists (old_location, NULL));
 
-    /* Accepting does, and only once */
+    /* Copying is what the files were selected for, that ends then */
+    g_object_set (slot, "selection-mode", TRUE, NULL);
+    gtk_widget_activate_action (GTK_WIDGET (files_view), "view.copy-to", NULL);
+    g_signal_emit_by_name (find_folder_chooser (window), "accepted", &(GList){ .data = folder }, NULL);
+    ITER_CONTEXT_WHILE (find_folder_chooser (window) != NULL);
+    ITER_CONTEXT_WHILE (!g_file_query_exists (new_location, NULL));
+    g_assert_false (nautilus_window_slot_get_selection_mode (slot));
+    g_assert_true (g_file_query_exists (old_location, NULL));
+    g_assert_true (g_file_delete (new_location, NULL, NULL));
+
+    /* Moving moves, and only once */
+    nautilus_files_view_set_selection (files_view, &(GList){ .data = files[0] },
+                                       NAUTILUS_SELECTION_SOURCE_MANUAL);
     gtk_widget_activate_action (GTK_WIDGET (files_view), "view.move-to", NULL);
     NautilusFileChooser *chooser = find_folder_chooser (window);
     g_assert_nonnull (chooser);

@@ -4141,6 +4141,10 @@ msgstr "Ordner umbenennen"
 msgid "Rename File"
 msgstr "Datei umbenennen"
 
+#: src/nautilus-sidebar.c:2222
+msgid "Rename Bookmark"
+msgstr "Lesezeichen umbenennen"
+
 #: src/nautilus-search-directory-file.c:223
 #, c-format
 msgid "Search for “%s”"

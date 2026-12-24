@@ -89,6 +89,8 @@ struct _NautilusWindow
 {
     AdwApplicationWindow parent_instance;
 
+    GtkWidget *main_menu_button;
+    GMenuModel *app_menu;
     GMenuModel *undo_redo_section;
 
     AdwTabOverview *tab_overview;
@@ -121,6 +123,7 @@ struct _NautilusWindow
 
     /* Notifications */
     AdwToastOverlay *toast_overlay;
+    AdwToastOverlay *narrow_toast_overlay;
     AdwToast *last_undo_toast;
 
     /* Toolbar */
@@ -1080,6 +1083,17 @@ create_toast (NautilusWindow *window,
     return toast;
 }
 
+/* In a narrow window the actions are at the bottom. A message must not cover
+ * them, so it shows above. */
+static void
+add_toast (NautilusWindow *window,
+           AdwToast       *toast)
+{
+    gboolean narrow = adw_overlay_split_view_get_collapsed (ADW_OVERLAY_SPLIT_VIEW (window->split_view));
+
+    adw_toast_overlay_add_toast (narrow ? window->narrow_toast_overlay : window->toast_overlay, toast);
+}
+
 static void
 nautilus_window_on_undo_changed (NautilusFileUndoManager *manager,
                                  NautilusWindow          *window)
@@ -1149,7 +1163,7 @@ nautilus_window_on_undo_changed (NautilusFileUndoManager *manager,
             adw_toast_set_action_name (toast, "win.undo");
             adw_toast_set_priority (toast, ADW_TOAST_PRIORITY_HIGH);
             g_set_weak_pointer (&window->last_undo_toast, toast);
-            adw_toast_overlay_add_toast (window->toast_overlay, toast);
+            add_toast (window, toast);
         }
     }
 }
@@ -1190,12 +1204,15 @@ nautilus_window_show_operation_notification (NautilusWindow *window,
 
         target = g_variant_new_take_string (g_file_get_uri (folder_to_open));
 
-        adw_toast_set_button_label (toast, _("Open Folder"));
+        /* A narrow window needs the room for the text, which names the folder. */
+        adw_toast_set_button_label (toast,
+                                    nautilus_window_slot_get_narrow (window->active_slot) ?
+                                    _("Open") : _("Open Folder"));
         adw_toast_set_action_name (toast, "slot.open-location");
         adw_toast_set_action_target_value (toast, target);
     }
 
-    adw_toast_overlay_add_toast (window->toast_overlay, toast);
+    add_toast (window, toast);
 }
 
 static gboolean
@@ -1778,6 +1795,29 @@ on_click_gesture_pressed (GtkGestureClick *gesture,
     }
 }
 
+/* Called before each opening. Without a menu the button leaves it to us. */
+static void
+create_main_menu_popup (GtkMenuButton *button,
+                        gpointer       user_data)
+{
+    NautilusWindow *window = NAUTILUS_WINDOW (user_data);
+    AdwDialog *sheet = window->active_slot == NULL ? NULL :
+                       nautilus_window_slot_create_menu_sheet (window->active_slot,
+                                                               _("Main Menu"), window->app_menu);
+
+    if (sheet != NULL)
+    {
+        gtk_menu_button_set_menu_model (button, NULL);
+        g_signal_connect_object (sheet, "closed",
+                                 G_CALLBACK (gtk_menu_button_popdown), button, G_CONNECT_SWAPPED);
+        adw_dialog_present (sheet, GTK_WIDGET (button));
+    }
+    else if (gtk_menu_button_get_menu_model (button) == NULL)
+    {
+        gtk_menu_button_set_menu_model (button, window->app_menu);
+    }
+}
+
 static void
 nautilus_window_init (NautilusWindow *window)
 {
@@ -1798,6 +1838,9 @@ nautilus_window_init (NautilusWindow *window)
     g_signal_connect_object (window->split_view, "notify::collapsed",
                              G_CALLBACK (on_split_view_collapsed_changed), window,
                              G_CONNECT_SWAPPED);
+
+    gtk_menu_button_set_create_popup_func (GTK_MENU_BUTTON (window->main_menu_button),
+                                           create_main_menu_popup, window, NULL);
 
     fit_labels_of_buttons (window->selection_bar);
     window->back_swipe = nautilus_back_swipe_new (ADW_OVERLAY_SPLIT_VIEW (window->split_view));
@@ -1934,6 +1977,8 @@ nautilus_window_class_init (NautilusWindowClass *class)
 
     gtk_widget_class_set_template_from_resource (wclass,
                                                  "/org/gnome/nautilus/ui/nautilus-window.ui");
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, main_menu_button);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, app_menu);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, undo_redo_section);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, toolbar);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, split_view);
@@ -1950,6 +1995,7 @@ nautilus_window_class_init (NautilusWindowClass *class)
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, delete_button);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, places_sidebar);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, toast_overlay);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, narrow_toast_overlay);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, tab_overview);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, tab_view);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, tab_bar);
