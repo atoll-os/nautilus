@@ -104,6 +104,10 @@ get_view (NautilusWindow *window)
     return nautilus_window_slot_get_current_view (get_slot (window));
 }
 
+/* Wider than a phone's 360 px: without a compositor, as under Xvfb, the frame of
+ * the window takes some of them, and contents which don't fit are a warning. */
+#define NARROW 400
+
 static NautilusWindow *
 open_window (int width)
 {
@@ -161,7 +165,7 @@ test_menu_of_file (void)
     create_file ("one");
     create_file ("two");
 
-    NautilusWindow *window = open_window (360);
+    NautilusWindow *window = open_window (NARROW);
     NautilusFilesView *view = get_view (window);
     GtkSelectionModel *model = GTK_SELECTION_MODEL (nautilus_files_view_get_private_model (view));
 
@@ -214,7 +218,7 @@ test_menus_of_buttons (void)
         { "Current Folder Menu", "_Copy Location" },
         { "View Options", "Show _Hidden Files" },
     };
-    NautilusWindow *window = open_window (360);
+    NautilusWindow *window = open_window (NARROW);
 
     for (guint i = 0; i < G_N_ELEMENTS (menus); i++)
     {
@@ -268,7 +272,7 @@ test_messages (void)
 
     g_assert_true (g_file_make_directory (other, NULL, NULL));
 
-    NautilusWindow *window = open_window (360);
+    NautilusWindow *window = open_window (NARROW);
 
     ITER_CONTEXT_WHILE (!gtk_window_is_active (GTK_WINDOW (window)));
     nautilus_window_show_operation_notification (window, "12 files have been moved to “Holiday”",
@@ -374,7 +378,7 @@ test_menu_of_place (void)
 
     nautilus_bookmark_list_add (bookmarks, location, -1);
 
-    NautilusWindow *window = open_window (360);
+    NautilusWindow *window = open_window (NARROW);
     GtkWidget *split_view = find_widget (GTK_WIDGET (window), is_split_view, NULL);
 
     adw_overlay_split_view_set_show_sidebar (ADW_OVERLAY_SPLIT_VIEW (split_view), TRUE);
@@ -423,7 +427,7 @@ test_recent_button (void)
 
     g_object_set (settings, "gtk-recent-files-enabled", TRUE, NULL);
 
-    NautilusWindow *window = open_window (360);
+    NautilusWindow *window = open_window (NARROW);
 
     g_assert_nonnull (find_widget (GTK_WIDGET (window), has_tooltip, "Recent Files"));
     g_object_set (settings, "gtk-recent-files-enabled", FALSE, NULL);
