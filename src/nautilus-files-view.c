@@ -6012,6 +6012,9 @@ on_destination_chosen (GFile    *target_location,
         nautilus_files_view_move_copy_items (view, uris, target_uri,
                                              copy_data->is_move ? GDK_ACTION_MOVE : GDK_ACTION_COPY);
 
+        /* What the files were selected for is done. */
+        nautilus_window_slot_cancel_selection_mode (view->slot);
+
         g_list_free_full (uris, g_free);
         g_free (target_uri);
     }
