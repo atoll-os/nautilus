@@ -265,6 +265,13 @@ test_menus_of_buttons (void)
     close_window (window);
 }
 
+static gboolean
+is_close_button (GtkWidget  *widget,
+                 const char *text)
+{
+    return GTK_IS_BUTTON (widget) && gtk_widget_has_css_class (widget, "close");
+}
+
 /* What a phone can't use is left out of the sheet, and only there. */
 static void
 test_main_menu (void)
@@ -279,6 +286,13 @@ test_main_menu (void)
     /* There is nothing to undo yet. */
     g_assert_null (find_widget (GTK_WIDGET (get_dialog (window)), is_row, "_Undo"));
     g_assert_null (find_widget (GTK_WIDGET (get_dialog (window)), is_row, "_Redo"));
+
+    /* Its button is large enough for a finger, but the circle in it stays small. */
+    GtkWidget *circle = gtk_widget_get_first_child (find_widget (GTK_WIDGET (get_dialog (window)), is_close_button, NULL));
+
+    ITER_CONTEXT_WHILE (gtk_widget_get_width (circle) == 0);
+    /* An icon, without the 4 px around it. */
+    g_assert_cmpint (gtk_widget_get_width (circle), <=, 16);
     close_sheet (window);
     close_window (window);
 }
