@@ -517,6 +517,15 @@ on_split_view_collapsed_changed (NautilusWindow *window)
     {
         nautilus_window_slot_set_narrow (l->data, narrow);
     }
+
+    if (narrow)
+    {
+        gtk_widget_add_css_class (GTK_WIDGET (window), "narrow");
+    }
+    else
+    {
+        gtk_widget_remove_css_class (GTK_WIDGET (window), "narrow");
+    }
 }
 
 static void
@@ -1802,6 +1811,9 @@ create_main_menu_popup (GtkMenuButton *button,
                         gpointer       user_data)
 {
     NautilusWindow *window = NAUTILUS_WINDOW (user_data);
+    /* A phone has no keyboard to press the shortcuts on. */
+    const char * const left_out[] = { "app.shortcuts", NULL };
+    g_autoptr (GMenu) model = nautilus_menu_sheet_copy_model (window->app_menu, left_out);
     AdwDialog *sheet = window->active_slot == NULL ? NULL :
                        nautilus_window_slot_create_menu_sheet (window->active_slot,
                                                                _("Main Menu"), G_MENU_MODEL (model));
@@ -1811,9 +1823,6 @@ create_main_menu_popup (GtkMenuButton *button,
         gtk_menu_button_set_menu_model (button, NULL);
         g_signal_connect_object (sheet, "closed",
                                  G_CALLBACK (gtk_menu_button_popdown), button, G_CONNECT_SWAPPED);
-    /* A phone has no keyboard to press the shortcuts on. */
-    const char * const left_out[] = { "app.shortcuts", NULL };
-    g_autoptr (GMenu) model = nautilus_menu_sheet_copy_model (window->app_menu, left_out);
         adw_dialog_present (sheet, GTK_WIDGET (button));
     }
     else if (gtk_menu_button_get_menu_model (button) == NULL)
