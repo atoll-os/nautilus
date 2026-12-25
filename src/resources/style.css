@@ -462,3 +462,35 @@ rubberband {
   min-width: 44px;
   padding: 3px 2px;
 }
+
+/* In a narrow window the bars are for a finger: 44 px to touch, of which the
+ * buttons paint 34 px as usual */
+.nautilus-window.narrow headerbar .start > button,
+.nautilus-window.narrow headerbar .end > button,
+.nautilus-window.narrow headerbar .end > menubutton > button,
+.nautilus-window.narrow headerbar stack > button,
+.nautilus-window.narrow actionbar button {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 5px solid transparent;
+  border-radius: 14px;
+  background-clip: padding-box;
+  margin: -5px -3px;
+  outline-offset: -7px;
+}
+/* The path needs the room between them */
+.nautilus-window.narrow headerbar .start > button,
+.nautilus-window.narrow headerbar .end > button,
+.nautilus-window.narrow headerbar stack > button {
+  margin: -5px;
+}
+.nautilus-window.narrow headerbar windowcontrols > button {
+  min-width: 44px;
+  min-height: 44px;
+  margin: -5px;
+  padding: 0;
+}
+.nautilus-window.narrow .navigation-sidebar > row {
+  min-height: 44px;
+}

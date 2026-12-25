@@ -127,6 +127,13 @@ nautilus_menu_sheet_copy_model (GMenuModel         *model,
             g_menu_item_set_label (item, _("Copy to Clipboard"));
         }
 
+        if (g_strcmp0 (action, "win.undo") == 0 || g_strcmp0 (action, "win.redo") == 0)
+        {
+            /* Most of the time there is nothing to undo, and the way to the
+             * rest of the sheet is shorter without them. */
+            g_menu_item_set_attribute (item, "hidden-when", "s", "action-disabled");
+        }
+
         g_menu_append_item (copy, item);
     }
 

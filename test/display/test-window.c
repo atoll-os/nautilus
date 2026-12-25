@@ -14,6 +14,7 @@
 #include <nautilus-files-view.h>
 #include <nautilus-global-preferences.h>
 #include <nautilus-menu-sheet.h>
+#include <nautilus-pathbar.h>
 #include <nautilus-resources.h>
 #include <nautilus-sidebar-row.h>
 #include <nautilus-tag-manager.h>
@@ -264,6 +265,75 @@ test_menus_of_buttons (void)
     close_window (window);
 }
 
+/* What a phone can't use is left out of the sheet, and only there. */
+static void
+test_main_menu (void)
+{
+    NautilusWindow *window = open_window (NARROW);
+    GtkWidget *button = find_widget (GTK_WIDGET (window), has_tooltip, "Main Menu");
+
+    gtk_menu_button_popup (GTK_MENU_BUTTON (button));
+    ITER_CONTEXT_WHILE (find_widget (GTK_WIDGET (get_dialog (window)), is_row, "_Help") == NULL);
+    g_assert_cmpstr (adw_dialog_get_title (get_dialog (window)), ==, "Main Menu");
+    g_assert_null (find_widget (GTK_WIDGET (get_dialog (window)), is_row, "_Keyboard Shortcuts"));
+    /* There is nothing to undo yet. */
+    g_assert_null (find_widget (GTK_WIDGET (get_dialog (window)), is_row, "_Undo"));
+    g_assert_null (find_widget (GTK_WIDGET (get_dialog (window)), is_row, "_Redo"));
+    close_sheet (window);
+    close_window (window);
+}
+
+static void
+assert_targets (GtkWidget *widget)
+{
+    if (!gtk_widget_get_mapped (widget) || NAUTILUS_IS_PATH_BAR (widget))
+    {
+        return;
+    }
+
+    if (GTK_IS_BUTTON (widget))
+    {
+        graphene_rect_t bounds;
+        gint64 end = g_get_monotonic_time () + G_USEC_PER_SEC;
+
+        /* The buttons grow after the window got narrow. */
+        while (g_get_monotonic_time () < end &&
+               (!gtk_widget_compute_bounds (widget, widget, &bounds) ||
+                bounds.size.width < 44 || bounds.size.height < 44))
+        {
+            g_main_context_iteration (NULL, FALSE);
+        }
+
+        /* With the border, which is a part of the button for the finger */
+        g_assert_true (gtk_widget_compute_bounds (widget, widget, &bounds));
+        g_test_message ("%s: %gx%g", gtk_widget_get_tooltip_text (widget),
+                        bounds.size.width, bounds.size.height);
+        g_assert_cmpfloat (bounds.size.width, >=, 44);
+        g_assert_cmpfloat (bounds.size.height, >=, 44);
+    }
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        assert_targets (child);
+    }
+}
+
+static void
+test_targets (void)
+{
+    NautilusWindow *window = open_window (NARROW);
+    GtkWidget *search = find_widget (GTK_WIDGET (window), has_tooltip, "Search Current Folder");
+    GtkWidget *options = find_widget (GTK_WIDGET (window), has_tooltip, "View Options");
+
+    g_assert_nonnull (search);
+    g_assert_nonnull (options);
+    assert_targets (gtk_widget_get_ancestor (search, ADW_TYPE_HEADER_BAR));
+    assert_targets (gtk_widget_get_ancestor (options, GTK_TYPE_ACTION_BAR));
+    close_window (window);
+}
+
 /* Next to its button a message has room for a few words only. */
 static void
 test_messages (void)
@@ -470,7 +540,9 @@ main (int   argc,
         g_test_add_func ("/window/narrow/menu_of_file", test_menu_of_file);
         g_test_add_func ("/window/narrow/menus_of_buttons", test_menus_of_buttons);
         g_test_add_func ("/window/narrow/menu_of_place", test_menu_of_place);
+        g_test_add_func ("/window/narrow/main_menu", test_main_menu);
     }
+    g_test_add_func ("/window/narrow/targets", test_targets);
     g_test_add_func ("/window/narrow/messages", test_messages);
     g_test_add_func ("/window/narrow/recent_button", test_recent_button);
 

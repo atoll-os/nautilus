@@ -32,6 +32,9 @@ one there is done by hand, not by an agent.
 | window: Shorten the button of a message | Atoll | carried |
 | files-view: End selection mode after copying | Atoll | carried |
 | tests: Cover menus and messages when narrow | Atoll | carried |
+| window: Shorten the main menu in its sheet | Atoll | carried |
+| style: Make buttons 44 px in narrow windows | Atoll | carried; the style goes when [Priel](https://github.com/atoll-os/priel/issues/50) has it |
+| list-base: Scroll with a finger on empty space | Atoll | carried |
 | Update German translation | Atoll | carried |
 | docs: Describe Atoll's changes | Atoll | stays here |
 

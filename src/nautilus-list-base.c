@@ -56,6 +56,7 @@ struct _NautilusListBasePrivate
     gboolean toggle_on_release;
     gboolean ignore_release;
     gboolean deny_background_click;
+    gboolean touches_background;
     NautilusFile *pressed_file;
 
     gboolean narrow;
@@ -996,6 +997,13 @@ on_view_click_pressed (GtkGestureClick *gesture,
         return;
     }
 
+    if (is_touch_event (GTK_EVENT_CONTROLLER (gesture)))
+    {
+        /* A finger scrolls. A long press selects several files. */
+        priv->touches_background = TRUE;
+        rubberband_set_state (self, FALSE);
+    }
+
     /* We are overriding many of the gestures for the views so let's make sure to
      * grab the focus in order to make rubberbanding and background click work */
     gtk_widget_grab_focus (GTK_WIDGET (self));
@@ -1013,6 +1021,21 @@ on_view_click_pressed (GtkGestureClick *gesture,
     if (button == GDK_BUTTON_SECONDARY)
     {
         g_signal_emit (self, signals[POPUP_BACKGROUND_CONTEXT_MENU], 0, x, y);
+    }
+}
+
+static void
+on_view_click_end (GtkGesture       *gesture,
+                   GdkEventSequence *sequence,
+                   gpointer          user_data)
+{
+    NautilusListBase *self = user_data;
+    NautilusListBasePrivate *priv = nautilus_list_base_get_instance_private (self);
+
+    if (priv->touches_background)
+    {
+        priv->touches_background = FALSE;
+        rubberband_set_state (self, TRUE);
     }
 }
 
@@ -2083,6 +2106,7 @@ nautilus_list_base_setup_gestures (NautilusListBase *self)
     gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (controller), 0);
     g_signal_connect (controller, "pressed",
                       G_CALLBACK (on_view_click_pressed), self);
+    g_signal_connect (controller, "end", G_CALLBACK (on_view_click_end), self);
 
     /* These are on the view and not on the cells, because cells go away while
      * the view scrolls under the finger. A long press gesture ends as soon as the

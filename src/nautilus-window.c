@@ -56,6 +56,7 @@
 #include "nautilus-file-undo-operations.h"
 #include "nautilus-file-utilities.h"
 #include "nautilus-global-preferences.h"
+#include "nautilus-menu-sheet.h"
 #include "nautilus-metadata.h"
 #include "nautilus-network-address-bar.h"
 #include "nautilus-mime-actions.h"
@@ -515,6 +516,15 @@ on_split_view_collapsed_changed (NautilusWindow *window)
     for (GList *l = window->slots; l != NULL; l = l->next)
     {
         nautilus_window_slot_set_narrow (l->data, narrow);
+    }
+
+    if (narrow)
+    {
+        gtk_widget_add_css_class (GTK_WIDGET (window), "narrow");
+    }
+    else
+    {
+        gtk_widget_remove_css_class (GTK_WIDGET (window), "narrow");
     }
 }
 
@@ -1801,9 +1811,12 @@ create_main_menu_popup (GtkMenuButton *button,
                         gpointer       user_data)
 {
     NautilusWindow *window = NAUTILUS_WINDOW (user_data);
+    /* A phone has no keyboard to press the shortcuts on. */
+    const char * const left_out[] = { "app.shortcuts", NULL };
+    g_autoptr (GMenu) model = nautilus_menu_sheet_copy_model (window->app_menu, left_out);
     AdwDialog *sheet = window->active_slot == NULL ? NULL :
                        nautilus_window_slot_create_menu_sheet (window->active_slot,
-                                                               _("Main Menu"), window->app_menu);
+                                                               _("Main Menu"), G_MENU_MODEL (model));
 
     if (sheet != NULL)
     {

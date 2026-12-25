@@ -29,6 +29,9 @@ Sorted by how much it matters:
 | The header shows the number of files, with Cancel and Select All | Escape, Ctrl+A |
 | A bar at the bottom has Share, Copy, Move, Trash and More; in the trash Restore, Delete and More | the shortcuts |
 | Every menu is a sheet at the bottom with rows of 50 px: of a file, of the folder ("⋮" and its background), of a folder in the path, of a place in the sidebar, the main menu and the view options | - |
+| The main menu leaves out Undo and Redo while there is nothing to undo, and Keyboard Shortcuts | Ctrl+?; the message with Undo |
+| The buttons at the top and at the bottom are 44 px to touch and paint 34 px as before; the places in the sidebar are 44 px high | - |
+| A finger on an empty place scrolls. Before, it drew a rectangle to select files | a long press; a mouse still draws it |
 | More is the menu of the file, without what the bar has | right click, menu key |
 | The view options have a button of their own; before, it was the 20 px wide half of another | - |
 | A swipe from the edge goes back, or ends selection mode. An arrow shows from where on lifting the finger does it. Without anything to go back to, the swipe opens the sidebar | the buttons |
@@ -84,4 +87,4 @@ selection stays, and the action runs when it has closed, with the focus back in 
 - "Open With…" is still GTK's list of apps, with small rows.
 - Holding the back button shows the history as a popover.
 - A long press no longer opens the context menu of a file in a narrow window; it is in More.
-- The header's buttons are 34 px, as everywhere in Files.
+- The path and the button for its menu are 34 px high.
