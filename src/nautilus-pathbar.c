@@ -108,6 +108,7 @@ struct _NautilusPathBar
 
     GtkWidget *scrolled;
     GtkWidget *buttons_box;
+    guint fit_buttons_id;
 
     GFile *current_path;
     gpointer current_button_data;
@@ -129,6 +130,7 @@ struct _NautilusPathBar
     gchar *os_name;
 
     NautilusWindowSlot *slot;
+    GSignalGroup *slot_signals;
 };
 
 G_DEFINE_FINAL_TYPE (NautilusPathBar, nautilus_path_bar, GTK_TYPE_BOX);
@@ -151,6 +153,8 @@ static void     action_pathbar_properties (GSimpleAction *action,
 static void     pop_up_pathbar_context_menu (NautilusPathBar *self,
                                              NautilusFile    *file);
 static void nautilus_path_bar_clear_buttons (NautilusPathBar *self);
+static void nautilus_path_bar_update_button_appearance (ButtonData *button_data,
+                                                        gboolean    current_dir);
 
 const GActionEntry path_bar_actions[] =
 {
@@ -230,6 +234,100 @@ action_pathbar_properties (GSimpleAction *action,
     nautilus_file_list_free (files);
 }
 
+static gboolean
+is_narrow (NautilusPathBar *self)
+{
+    return self->slot != NULL && nautilus_window_slot_get_narrow (self->slot);
+}
+
+static int
+measure_button (ButtonData *button_data,
+                gboolean    natural)
+{
+    int width = 0;
+
+    /* Not the container itself, which has the size request. */
+    for (GtkWidget *child = gtk_widget_get_first_child (button_data->container);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        int child_minimum, child_natural;
+
+        gtk_widget_measure (child, GTK_ORIENTATION_HORIZONTAL, -1, &child_minimum, &child_natural, NULL, NULL);
+        width += natural ? child_natural : child_minimum;
+    }
+
+    return width;
+}
+
+/* A narrow window has no room for the whole path. Give the current folder what
+ * its parents leave, so that the path begins with a whole name and not in the
+ * middle of one. The others are still there to scroll to. */
+static gboolean
+fit_buttons (gpointer user_data)
+{
+    NautilusPathBar *self = NAUTILUS_PATH_BAR (user_data);
+    GtkAdjustment *adjustment = gtk_scrolled_window_get_hadjustment (GTK_SCROLLED_WINDOW (self->scrolled));
+    int available = gtk_adjustment_get_page_size (adjustment);
+    ButtonData *current = self->button_list != NULL ? self->button_list->data : NULL;
+    int width = -1;
+
+    self->fit_buttons_id = 0;
+
+    if (current == NULL)
+    {
+        return G_SOURCE_REMOVE;
+    }
+
+    if (is_narrow (self) && available > 0)
+    {
+        int left = available - measure_button (current, TRUE);
+
+        width = available;
+        for (GList *l = self->button_list->next; l != NULL; l = l->next)
+        {
+            int parent = measure_button (l->data, FALSE);
+
+            if (parent > left)
+            {
+                break;
+            }
+            left -= parent;
+            width -= parent;
+        }
+
+        /* To the end. When the size request changes it, we get here again. */
+        gboolean rtl = gtk_widget_get_direction (GTK_WIDGET (self)) == GTK_TEXT_DIR_RTL;
+
+        gtk_adjustment_set_value (adjustment, rtl ? 0 : gtk_adjustment_get_upper (adjustment));
+    }
+
+    gtk_widget_set_size_request (current->container, width, -1);
+
+    return G_SOURCE_REMOVE;
+}
+
+static void
+schedule_fit_buttons (NautilusPathBar *self)
+{
+    if (self->fit_buttons_id == 0)
+    {
+        /* Before the next frame is drawn */
+        self->fit_buttons_id = g_idle_add_full (G_PRIORITY_HIGH_IDLE, fit_buttons, self, NULL);
+    }
+}
+
+static void
+on_narrow_changed (NautilusPathBar *self)
+{
+    for (GList *l = self->button_list; l != NULL; l = l->next)
+    {
+        nautilus_path_bar_update_button_appearance (l->data, l == self->button_list);
+    }
+
+    schedule_fit_buttons (self);
+}
+
 static void
 on_adjustment_changed (GtkAdjustment   *adjustment,
                        NautilusPathBar *self)
@@ -237,6 +335,12 @@ on_adjustment_changed (GtkAdjustment   *adjustment,
     /* Automatically scroll to the end, to reveal the current folder. */
     GtkWidget *last = gtk_widget_get_last_child (self->buttons_box);
     GtkViewport *viewport;
+
+    if (is_narrow (self))
+    {
+        schedule_fit_buttons (self);
+        return;
+    }
 
     viewport = GTK_VIEWPORT (gtk_scrolled_window_get_child (GTK_SCROLLED_WINDOW (self->scrolled)));
 
@@ -317,6 +421,10 @@ nautilus_path_bar_init (NautilusPathBar *self)
     g_autoptr (GError) error = NULL;
 
     self->os_name = g_get_os_info (G_OS_INFO_KEY_NAME);
+
+    self->slot_signals = g_signal_group_new (NAUTILUS_TYPE_WINDOW_SLOT);
+    g_signal_group_connect_swapped (self->slot_signals, "notify::narrow",
+                                    G_CALLBACK (on_narrow_changed), self);
 
     self->scrolled = gtk_scrolled_window_new ();
     /* Scroll horizontally only and don't use internal scrollbar. */
@@ -404,6 +512,7 @@ nautilus_path_bar_finalize (GObject *object)
     g_free (self->os_name);
 
     g_clear_weak_pointer (&self->slot);
+    g_clear_object (&self->slot_signals);
 
     unschedule_pop_up_context_menu (NAUTILUS_PATH_BAR (object));
 
@@ -418,6 +527,7 @@ nautilus_path_bar_dispose (GObject *object)
     g_clear_handle_id (&self->bind_menu_model_to_popover_id, g_source_remove);
 
     nautilus_path_bar_clear_buttons (self);
+    g_clear_handle_id (&self->fit_buttons_id, g_source_remove);
 
     G_OBJECT_CLASS (nautilus_path_bar_parent_class)->dispose (object);
 }
@@ -486,6 +596,8 @@ nautilus_path_bar_set_property (GObject      *object,
         case PROP_WINDOW_SLOT:
         {
             g_set_weak_pointer (&self->slot, g_value_get_object (value));
+            g_signal_group_set_target (self->slot_signals, self->slot);
+            on_narrow_changed (self);
         }
         break;
 
@@ -1011,6 +1123,7 @@ nautilus_path_bar_update_button_appearance (ButtonData *button_data,
 {
     const gchar *dir_name = get_dir_name (button_data);
     gint min_chars = NAUTILUS_PATH_BAR_BUTTON_ELLIPSIZE_MINIMUM_CHARS;
+    gboolean narrow = button_data->path_bar != NULL && is_narrow (button_data->path_bar);
     GIcon *icon;
 
     if (button_data->label != NULL)
@@ -1019,7 +1132,7 @@ nautilus_path_bar_update_button_appearance (ButtonData *button_data,
 
         gtk_widget_set_tooltip_text (button_data->button, dir_name);
 
-        if (current_dir)
+        if (current_dir && !narrow)
         {
             /* We want to avoid ellipsizing the current directory name, but
              * still need to set a limit. */
@@ -1059,6 +1172,16 @@ nautilus_path_bar_update_button_appearance (ButtonData *button_data,
     else
     {
         gtk_widget_set_visible (GTK_WIDGET (button_data->image), FALSE);
+    }
+
+    if (button_data->label != NULL)
+    {
+        gboolean has_icon = gtk_widget_get_visible (button_data->image);
+
+        /* Where room is short, the current folder is its name, and the start of
+         * the path is an icon. */
+        gtk_widget_set_visible (button_data->image, has_icon && !(narrow && current_dir));
+        gtk_widget_set_visible (button_data->label, current_dir || !narrow || !has_icon);
     }
 }
 
@@ -1441,6 +1564,9 @@ nautilus_path_bar_update_path (NautilusPathBar *self,
         container = BUTTON_DATA (l->data)->container;
         gtk_box_prepend (GTK_BOX (self->buttons_box), container);
     }
+
+    /* The new path can be as wide as the one before. */
+    schedule_fit_buttons (self);
 }
 
 void
