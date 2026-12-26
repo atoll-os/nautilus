@@ -26,6 +26,7 @@
 #include "nautilus-shortcut-manager.h"
 #include "nautilus-sidebar.h"
 #include "nautilus-toolbar.h"
+#include "nautilus-ui-utilities.h"
 #include "nautilus-view-item-filter.h"
 #include "nautilus-window-slot.h"
 
@@ -60,6 +61,7 @@ struct _NautilusFileChooser
 
     NautilusFilenameValidator *validator;
     AdwBreakpoint *breakpoint;
+    AdwBreakpoint *wide_breakpoint;
 };
 
 G_DEFINE_FINAL_TYPE (NautilusFileChooser, nautilus_file_chooser, ADW_TYPE_WINDOW)
@@ -883,6 +885,7 @@ nautilus_file_chooser_init (NautilusFileChooser *self)
     g_type_ensure (NAUTILUS_TYPE_PLACES_SIDEBAR);
     g_type_ensure (NAUTILUS_TYPE_SHORTCUT_MANAGER);
     gtk_widget_init_template (GTK_WIDGET (self));
+    nautilus_ui_set_up_touch_targets (GTK_WIDGET (self), self->wide_breakpoint);
 
     /* Give the dialog its own window group. Otherwise all such dialogs would
      * belong to the same default window group, acting like a stack of modals.
@@ -981,6 +984,7 @@ nautilus_file_chooser_class_init (NautilusFileChooserClass *klass)
     gtk_widget_class_bind_template_child (widget_class, NautilusFileChooser, validator);
     gtk_widget_class_bind_template_child (widget_class, NautilusFileChooser, title_widget);
     gtk_widget_class_bind_template_child (widget_class, NautilusFileChooser, breakpoint);
+    gtk_widget_class_bind_template_child (widget_class, NautilusFileChooser, wide_breakpoint);
 
     gtk_widget_class_bind_template_callback (widget_class, open_filename_entry);
     gtk_widget_class_bind_template_callback (widget_class, on_filename_undo_button_clicked);

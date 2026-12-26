@@ -5,14 +5,19 @@
  */
 #define G_LOG_DOMAIN "test-window"
 
+#include <config.h>
+
 #include <test-utilities.h>
 
 #include <nautilus-application.h>
 #include <nautilus-bookmark-list.h>
+#include <nautilus-file-chooser.h>
+#include <nautilus-file-conflict-dialog.h>
 #include <nautilus-file.h>
 #include <nautilus-file-utilities.h>
 #include <nautilus-files-view.h>
 #include <nautilus-global-preferences.h>
+#include <nautilus-image.h>
 #include <nautilus-menu-sheet.h>
 #include <nautilus-pathbar.h>
 #include <nautilus-resources.h>
@@ -20,6 +25,13 @@
 #include <nautilus-tag-manager.h>
 #include <nautilus-window.h>
 #include <nautilus-window-slot.h>
+
+#ifdef HAVE_PRIEL
+#define TOUCH_SIZE 44
+#else
+/* The header bar has the usual size without it. */
+#define TOUCH_SIZE 34
+#endif
 
 typedef gboolean (*MatchFunc) (GtkWidget  *widget,
                                const char *text);
@@ -110,10 +122,10 @@ get_view (NautilusWindow *window)
 #define NARROW 400
 
 static NautilusWindow *
-open_window (int width)
+open_window_at (int    width,
+                GFile *location)
 {
     NautilusWindow *window = nautilus_window_new ();
-    g_autoptr (GFile) location = g_file_new_for_path (test_get_tmp_dir ());
 
     gtk_window_set_default_size (GTK_WINDOW (window), width, 600);
     nautilus_window_open_location_full (window, location, NAUTILUS_OPEN_FLAG_NORMAL, NULL);
@@ -124,6 +136,14 @@ open_window (int width)
                         nautilus_window_slot_get_narrow (get_slot (window)) != (width < 600));
 
     return window;
+}
+
+static NautilusWindow *
+open_window (int width)
+{
+    g_autoptr (GFile) location = g_file_new_for_path (test_get_tmp_dir ());
+
+    return open_window_at (width, location);
 }
 
 static void
@@ -272,6 +292,44 @@ is_close_button (GtkWidget  *widget,
     return GTK_IS_BUTTON (widget) && gtk_widget_has_css_class (widget, "close");
 }
 
+static void
+assert_targets (GtkWidget *widget,
+                int        size)
+{
+    if (!gtk_widget_get_mapped (widget))
+    {
+        return;
+    }
+
+    if (GTK_IS_BUTTON (widget))
+    {
+        graphene_rect_t bounds;
+        gint64 end = g_get_monotonic_time () + G_USEC_PER_SEC;
+
+        /* The buttons grow after the window got narrow. */
+        while (g_get_monotonic_time () < end &&
+               (!gtk_widget_compute_bounds (widget, widget, &bounds) ||
+                bounds.size.width < size || bounds.size.height < size))
+        {
+            g_main_context_iteration (NULL, FALSE);
+        }
+
+        /* With the border, which is a part of the button for the finger */
+        g_assert_true (gtk_widget_compute_bounds (widget, widget, &bounds));
+        g_test_message ("%s: %gx%g", gtk_widget_get_tooltip_text (widget),
+                        bounds.size.width, bounds.size.height);
+        g_assert_cmpfloat (bounds.size.width, >=, size);
+        g_assert_cmpfloat (bounds.size.height, >=, size);
+    }
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child))
+    {
+        assert_targets (child, size);
+    }
+}
+
 /* What a phone can't use is left out of the sheet, and only there. */
 static void
 test_main_menu (void)
@@ -291,47 +349,11 @@ test_main_menu (void)
     GtkWidget *circle = gtk_widget_get_first_child (find_widget (GTK_WIDGET (get_dialog (window)), is_close_button, NULL));
 
     ITER_CONTEXT_WHILE (gtk_widget_get_width (circle) == 0);
+    assert_targets (gtk_widget_get_ancestor (circle, ADW_TYPE_HEADER_BAR), TOUCH_SIZE);
     /* An icon, without the 4 px around it. */
     g_assert_cmpint (gtk_widget_get_width (circle), <=, 16);
     close_sheet (window);
     close_window (window);
-}
-
-static void
-assert_targets (GtkWidget *widget)
-{
-    if (!gtk_widget_get_mapped (widget) || NAUTILUS_IS_PATH_BAR (widget))
-    {
-        return;
-    }
-
-    if (GTK_IS_BUTTON (widget))
-    {
-        graphene_rect_t bounds;
-        gint64 end = g_get_monotonic_time () + G_USEC_PER_SEC;
-
-        /* The buttons grow after the window got narrow. */
-        while (g_get_monotonic_time () < end &&
-               (!gtk_widget_compute_bounds (widget, widget, &bounds) ||
-                bounds.size.width < 44 || bounds.size.height < 44))
-        {
-            g_main_context_iteration (NULL, FALSE);
-        }
-
-        /* With the border, which is a part of the button for the finger */
-        g_assert_true (gtk_widget_compute_bounds (widget, widget, &bounds));
-        g_test_message ("%s: %gx%g", gtk_widget_get_tooltip_text (widget),
-                        bounds.size.width, bounds.size.height);
-        g_assert_cmpfloat (bounds.size.width, >=, 44);
-        g_assert_cmpfloat (bounds.size.height, >=, 44);
-    }
-
-    for (GtkWidget *child = gtk_widget_get_first_child (widget);
-         child != NULL;
-         child = gtk_widget_get_next_sibling (child))
-    {
-        assert_targets (child);
-    }
 }
 
 static void
@@ -343,8 +365,119 @@ test_targets (void)
 
     g_assert_nonnull (search);
     g_assert_nonnull (options);
-    assert_targets (gtk_widget_get_ancestor (search, ADW_TYPE_HEADER_BAR));
-    assert_targets (gtk_widget_get_ancestor (options, GTK_TYPE_ACTION_BAR));
+    assert_targets (gtk_widget_get_ancestor (search, ADW_TYPE_HEADER_BAR), TOUCH_SIZE);
+    assert_targets (gtk_widget_get_ancestor (options, GTK_TYPE_ACTION_BAR), 44);
+    close_window (window);
+}
+
+static gboolean
+is_header_bar (GtkWidget  *widget,
+               const char *text)
+{
+    return ADW_IS_HEADER_BAR (widget) && gtk_widget_get_mapped (widget);
+}
+
+static void
+assert_targets_of_window (GtkWindow *window)
+{
+    gtk_window_set_default_size (window, NARROW, 600);
+    gtk_window_present (window);
+    ITER_CONTEXT_WHILE (gtk_widget_get_width (GTK_WIDGET (window)) == 0);
+    assert_targets (find_widget (GTK_WIDGET (window), is_header_bar, NULL), TOUCH_SIZE);
+    gtk_window_destroy (window);
+}
+
+static void
+test_targets_of_dialogs (void)
+{
+    assert_targets_of_window (GTK_WINDOW (nautilus_file_chooser_new (NAUTILUS_MODE_OPEN_FILE)));
+    /* It is in the template of the other one. */
+    g_type_ensure (NAUTILUS_TYPE_IMAGE);
+    assert_targets_of_window (GTK_WINDOW (nautilus_file_conflict_dialog_new (NULL)));
+}
+
+/* A wide window is GNOME's. */
+static void
+test_wide_header_bar (void)
+{
+    NautilusWindow *window = open_window (900);
+    GtkWidget *search = find_widget (GTK_WIDGET (window), has_tooltip, "Search Current Folder");
+    GtkWidget *folder_menu = find_widget (GTK_WIDGET (window), has_tooltip, "Current Folder Menu");
+
+    g_assert_false (gtk_widget_has_css_class (GTK_WIDGET (window), "priel-touch"));
+    g_assert_cmpint (gtk_widget_get_width (search), <=, 34);
+    g_assert_cmpint (gtk_widget_get_height (gtk_widget_get_ancestor (folder_menu, NAUTILUS_TYPE_PATH_BAR)), ==, 34);
+
+    /* And it is again after it was narrow. */
+    gtk_window_set_default_size (GTK_WINDOW (window), NARROW, 600);
+    ITER_CONTEXT_WHILE (!gtk_widget_has_css_class (GTK_WIDGET (window), "priel-touch"));
+    gtk_window_set_default_size (GTK_WINDOW (window), 900, 600);
+    ITER_CONTEXT_WHILE (gtk_widget_has_css_class (GTK_WIDGET (window), "priel-touch"));
+    close_window (window);
+}
+
+/* The path ends with the name of the current folder, and what is to see of it
+ * begins with a whole name. */
+static void
+test_path (void)
+{
+    g_autoptr (GFile) parent = g_file_new_build_filename (test_get_tmp_dir (), "Documents", NULL);
+    g_autoptr (GFile) folder = g_file_get_child (parent, "Invoices");
+
+    g_assert_true (g_file_make_directory_with_parents (folder, NULL, NULL));
+
+    NautilusWindow *window = open_window_at (NARROW, parent);
+
+    GtkWidget *folder_menu = find_widget (GTK_WIDGET (window), has_tooltip, "Current Folder Menu");
+    GtkWidget *path_bar = gtk_widget_get_ancestor (folder_menu, NAUTILUS_TYPE_PATH_BAR);
+
+    /* As with a tap on the folder, when the window is there already */
+    nautilus_window_slot_open_location_full (get_slot (window), folder, NULL);
+    ITER_CONTEXT_WHILE (find_widget (path_bar, is_label, "Invoices") == NULL);
+
+    GtkWidget *scrolled = gtk_widget_get_first_child (path_bar);
+    GtkAdjustment *adjustment = gtk_scrolled_window_get_hadjustment (GTK_SCROLLED_WINDOW (scrolled));
+    GtkWidget *label = find_widget (path_bar, is_label, "Invoices");
+    GtkWidget *current = gtk_widget_get_parent (gtk_widget_get_ancestor (label, GTK_TYPE_BUTTON));
+    graphene_rect_t current_bounds;
+    guint n_seen = 0;
+
+    /* There is more than fits. */
+    g_assert_cmpfloat (gtk_adjustment_get_upper (adjustment), >, gtk_adjustment_get_page_size (adjustment));
+    /* It is laid out in more than one step. */
+    for (gint64 end = g_get_monotonic_time () + G_USEC_PER_SEC / 2;
+         g_get_monotonic_time () < end;)
+    {
+        g_main_context_iteration (NULL, FALSE);
+    }
+
+    for (GtkWidget *container = current;
+         container != NULL;
+         container = gtk_widget_get_prev_sibling (container))
+    {
+        graphene_rect_t bounds;
+
+        g_assert_true (gtk_widget_compute_bounds (container, scrolled, &bounds));
+        g_test_message ("%g to %g of %d", bounds.origin.x, bounds.origin.x + bounds.size.width,
+                        gtk_widget_get_width (scrolled));
+        if (bounds.origin.x + bounds.size.width > 0.5)
+        {
+            g_assert_cmpfloat (bounds.origin.x, >=, 0);
+            n_seen += 1;
+        }
+    }
+    g_assert_true (gtk_widget_compute_bounds (current, scrolled, &current_bounds));
+    g_assert_cmpfloat (current_bounds.origin.x + current_bounds.size.width, <=,
+                       gtk_widget_get_width (scrolled) + 0.5);
+    g_assert_cmpuint (n_seen, >=, 1);
+    g_assert_false (pango_layout_is_ellipsized (gtk_label_get_layout (GTK_LABEL (label))));
+    close_window (window);
+
+    /* The start of the path is an icon, but the name when it is the current folder. */
+    g_autoptr (GFile) home = g_file_new_for_path (g_get_home_dir ());
+
+    window = open_window_at (NARROW, home);
+    g_assert_nonnull (find_widget (GTK_WIDGET (window), is_label, "Home"));
     close_window (window);
 }
 
@@ -549,6 +682,11 @@ main (int   argc,
     /* As gtk_test_init() does */
     g_object_set (gtk_settings_get_default (), "gtk-enable-animations", FALSE, NULL);
 
+    /* Before any test which makes a widget of Priel: that would bring the style. */
+    g_test_add_func ("/window/narrow/targets", test_targets);
+    g_test_add_func ("/window/narrow/targets_of_dialogs", test_targets_of_dialogs);
+    g_test_add_func ("/window/wide/header_bar", test_wide_header_bar);
+    g_test_add_func ("/window/narrow/path", test_path);
     if (nautilus_menu_sheet_is_supported ())
     {
         g_test_add_func ("/window/narrow/menu_of_file", test_menu_of_file);
@@ -556,7 +694,6 @@ main (int   argc,
         g_test_add_func ("/window/narrow/menu_of_place", test_menu_of_place);
         g_test_add_func ("/window/narrow/main_menu", test_main_menu);
     }
-    g_test_add_func ("/window/narrow/targets", test_targets);
     g_test_add_func ("/window/narrow/messages", test_messages);
     g_test_add_func ("/window/narrow/recent_button", test_recent_button);
 

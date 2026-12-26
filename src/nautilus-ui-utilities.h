@@ -72,6 +72,10 @@ gboolean    nautilus_date_time_is_between_dates     (GDateTime         *date,
                                                      GDateTime         *end_date);
 
 void
+nautilus_ui_set_up_touch_targets (GtkWidget     *window,
+                                  AdwBreakpoint *wide_breakpoint);
+
+void
 nautilus_show_ok_dialog (const char *heading,
                          const char *body,
                          GtkWidget  *parent);

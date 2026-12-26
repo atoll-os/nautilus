@@ -478,6 +478,12 @@ template $NautilusWindow: Adw.ApplicationWindow {
     };
   }
 
+  /* Takes the class for a finger away. A breakpoint which adds it instead comes
+     after the first measuring, about which GTK complains. */
+  Adw.Breakpoint wide_breakpoint {
+    condition ("min-width: 682.1sp")
+  }
+
   Adw.Breakpoint {
     condition ("max-width: 682sp")
 
