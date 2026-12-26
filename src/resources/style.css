@@ -477,6 +477,50 @@ rubberband {
   margin: -5px -3px;
   outline-offset: -7px;
 }
+.priel-touch headerbar .nautilus-pathbar {
+  margin: -5px -3px;
+  border: 5px solid transparent;
+  border-radius: 14px;
+  background-clip: padding-box;
+}
+.priel-touch headerbar .nautilus-pathbar > scrolledwindow {
+  min-height: 44px;
+  margin: -5px 0;
+}
+/* It would be as high as the target. */
+.priel-touch headerbar .nautilus-pathbar > scrolledwindow undershoot {
+  background: none;
+  border: none;
+}
+.priel-touch headerbar .nautilus-pathbar > menubutton {
+  margin: -5px -5px -5px 0;
+}
+.priel-touch headerbar .nautilus-pathbar > menubutton:dir(rtl) {
+  margin: -5px 0 -5px -5px;
+}
+.priel-touch headerbar .nautilus-pathbar > menubutton > button {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 5px solid transparent;
+  border-radius: 14px;
+  background-clip: padding-box;
+  outline-offset: -7px;
+}
+/* The slash, which can be the first one to see */
+.priel-touch headerbar .nautilus-pathbar viewport > box > box > label {
+  margin: 0 4px;
+}
+.priel-touch headerbar .nautilus-path-button {
+  min-width: 20px;
+  min-height: 28px;
+  margin: 0 -5px;
+  padding: 0 4px;
+  border: 8px solid transparent;
+  border-radius: 15px;
+  background-clip: padding-box;
+  outline-offset: -10px;
+}
 .nautilus-window.narrow .navigation-sidebar > row {
   min-height: 44px;
 }
