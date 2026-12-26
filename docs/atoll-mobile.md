@@ -30,7 +30,8 @@ Sorted by how much it matters:
 | A bar at the bottom has Share, Copy, Move, Trash and More; in the trash Restore, Delete and More | the shortcuts |
 | Every menu is a sheet at the bottom with rows of 50 px: of a file, of the folder ("⋮" and its background), of a folder in the path, of a place in the sidebar, the main menu and the view options | - |
 | The main menu leaves out Undo and Redo while there is nothing to undo, and Keyboard Shortcuts | Ctrl+?; the message with Undo |
-| The buttons at the top and at the bottom are 44 px to touch and paint 34 px as before; the places in the sidebar are 44 px high | - |
+| The buttons at the top and at the bottom, those of the dialogs and the folders in the path are 44 px to touch and paint what they did before; the places in the sidebar are 44 px high | - |
+| The path begins with a whole name instead of in the middle of one. Its start, such as the home folder, is an icon there; the current folder is its name | swipe the path to see the folders before |
 | A finger on an empty place scrolls. Before, it drew a rectangle to select files | a long press; a mouse still draws it |
 | More is the menu of the file, without what the bar has | right click, menu key |
 | The view options have a button of their own; before, it was the 20 px wide half of another | - |
@@ -66,8 +67,9 @@ down, the range stays with the files it had, and a tap on a place where another 
 
 ## The menus and Priel
 
-The sheet is `PrielMenuSheet` of [Priel](https://github.com/atoll-os/priel). `src/nautilus-menu-sheet.c` is the only
-file that knows about it. The meson option `priel` is a feature and `auto` by default; without Priel all menus are
+The sheet is `PrielMenuSheet` of [Priel](https://github.com/atoll-os/priel). Only `src/nautilus-menu-sheet.c` knows
+about it, and `src/nautilus-ui-utilities.c` about the class `priel-touch` for the header bars. The search button is in
+the title and the path is a widget of Files, which that class doesn't reach, so `style.css` has them. The meson option `priel` is a feature and `auto` by default; without Priel all menus are
 popovers, also in a narrow window, and everything else stays.
 
 The width decides, not the pointer: also a right click or the menu key opens a sheet in a narrow window. The
@@ -87,4 +89,4 @@ selection stays, and the action runs when it has closed, with the focus back in 
 - "Open With…" is still GTK's list of apps, with small rows.
 - Holding the back button shows the history as a popover.
 - A long press no longer opens the context menu of a file in a narrow window; it is in More.
-- The path and the button for its menu are 34 px high.
+- At 150 % text size a long name in the path is shortened in the middle.

@@ -33,8 +33,11 @@ one there is done by hand, not by an agent.
 | files-view: End selection mode after copying | Atoll | carried |
 | tests: Cover menus and messages when narrow | Atoll | carried |
 | window: Shorten the main menu in its sheet | Atoll | carried |
-| style: Make buttons 44 px in narrow windows | Atoll | carried; the style goes when [Priel](https://github.com/atoll-os/priel/issues/50) has it |
+| style: Make buttons 44 px in narrow windows | Atoll | carried; for the header bars replaced by "window: Use Priel's class for a finger" |
 | list-base: Scroll with a finger on empty space | Atoll | carried |
+| window: Use Priel's class for a finger | Atoll | carried, needs Priel 0.0.9; 34 px without it |
+| pathbar: Make the path 44 px for a finger | Atoll | carried |
+| pathbar: Begin with a whole name when narrow | Atoll | carried |
 | Update German translation | Atoll | carried |
 | docs: Describe Atoll's changes | Atoll | stays here |
 
@@ -47,6 +50,6 @@ tests of the menus need Priel).
 
 ## Priel
 
-[Priel](https://github.com/atoll-os/priel) 0.0.5 or later is optional, with the meson option `priel`. Files uses its
-`PrielMenuSheet`. It doesn't use the selection gesture of Priel: that one is not for `GtkColumnView` and `GtkGridView`,
+[Priel](https://github.com/atoll-os/priel) 0.0.9 or later is optional, with the meson option `priel`. Files uses its
+`PrielMenuSheet` and its style class `priel-touch`. It doesn't use the selection gesture of Priel: that one is not for `GtkColumnView` and `GtkGridView`,
 which are the two views of Files, and its selection did not survive changes of the model when it was written.
