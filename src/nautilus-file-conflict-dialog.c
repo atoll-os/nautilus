@@ -32,6 +32,7 @@
 #include <nautilus-image.h>
 #include "nautilus-filename-utilities.h"
 #include "nautilus-operations-ui-manager.h"
+#include "nautilus-ui-utilities.h"
 
 #define NARROW_CONTENT_HEIGHT 440
 
@@ -39,6 +40,7 @@ struct _NautilusFileConflictDialog
 {
     AdwWindow parent_instance;
 
+    AdwBreakpoint *wide_breakpoint;
     gchar *conflict_name;
     gchar *suggested_name;
 
@@ -316,6 +318,7 @@ static void
 nautilus_file_conflict_dialog_init (NautilusFileConflictDialog *fcd)
 {
     gtk_widget_init_template (GTK_WIDGET (fcd));
+    nautilus_ui_set_up_touch_targets (GTK_WIDGET (fcd), fcd->wide_breakpoint);
     /* Treat closing window as cancel action */
     fcd->response = CONFLICT_RESPONSE_CANCEL;
 }
@@ -360,6 +363,7 @@ nautilus_file_conflict_dialog_class_init (NautilusFileConflictDialogClass *klass
     gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, replace_button);
     gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, skip_button);
     gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, header_bar);
+    gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, wide_breakpoint);
     gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, response_box);
     gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, narrow_response_bin);
     gtk_widget_class_bind_template_child (widget_class, NautilusFileConflictDialog, scrolled_window);

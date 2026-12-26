@@ -131,7 +131,7 @@ blueprint_cmd = find_program('blueprint-compiler', required : true, version : '>
 gi_docgen = find_program('gi-docgen', required: get_option('docs'))
 selinux = dependency('libselinux', version: '>= 2.0', required: get_option('selinux'))
 cloudproviders = dependency('cloudproviders', version: '>= 0.3.1', required: get_option('cloudproviders'))
-priel = dependency('priel-0', version: '>= 0.0.5', required: get_option('priel'))
+priel = dependency('priel-0', version: '>= 0.0.9', required: get_option('priel'))
 if get_option('extensions')
   gexiv = dependency('gexiv2-0.16', version: '>= 0.16.0')
   gdkpixbuf = dependency('gdk-pixbuf-2.0', version: '>= 2.30.0')

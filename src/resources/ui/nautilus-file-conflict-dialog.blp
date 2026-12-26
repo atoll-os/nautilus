@@ -197,6 +197,10 @@ template $NautilusFileConflictDialog: Adw.Window {
     }
   }
 
+  Adw.Breakpoint wide_breakpoint {
+    condition ("min-width: 420.1sp")
+  }
+
   Adw.Breakpoint {
     condition ("max-width: 420sp")
 

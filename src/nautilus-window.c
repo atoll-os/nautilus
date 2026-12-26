@@ -90,6 +90,7 @@ struct _NautilusWindow
 {
     AdwApplicationWindow parent_instance;
 
+    AdwBreakpoint *wide_breakpoint;
     GtkWidget *main_menu_button;
     GMenuModel *app_menu;
     GMenuModel *undo_redo_section;
@@ -1844,6 +1845,7 @@ nautilus_window_init (NautilusWindow *window)
     g_type_ensure (NAUTILUS_TYPE_PROGRESS_INDICATOR);
     g_type_ensure (NAUTILUS_TYPE_SHORTCUT_MANAGER);
     gtk_widget_init_template (GTK_WIDGET (window));
+    nautilus_ui_set_up_touch_targets (GTK_WIDGET (window), window->wide_breakpoint);
 
     g_signal_connect (window, "notify::maximized",
                       G_CALLBACK (on_is_maximized_changed), NULL);
@@ -1995,6 +1997,7 @@ nautilus_window_class_init (NautilusWindowClass *class)
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, undo_redo_section);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, toolbar);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, split_view);
+    gtk_widget_class_bind_template_child (wclass, NautilusWindow, wide_breakpoint);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, recent_button);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, action_bar);
     gtk_widget_class_bind_template_child (wclass, NautilusWindow, selection_header);

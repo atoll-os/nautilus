@@ -31,6 +31,9 @@
 #include <gtk/gtk.h>
 #include <string.h>
 #include <glib/gi18n.h>
+#ifdef HAVE_PRIEL
+#include <priel.h>
+#endif
 
 
 char *
@@ -348,6 +351,43 @@ show_ok_dialog_idle (gpointer user_data)
     {
         adw_dialog_present (dialog, parent);
     }
+}
+
+static void
+add_touch_class (GtkWidget *window)
+{
+    gtk_widget_add_css_class (window, "priel-touch");
+}
+
+static void
+remove_touch_class (GtkWidget *window)
+{
+    gtk_widget_remove_css_class (window, "priel-touch");
+}
+
+/**
+ * nautilus_ui_set_up_touch_targets:
+ * @window: a window which has not been shown yet
+ * @wide_breakpoint: applies while @window is wide
+ *
+ * Makes the buttons in the header bars of @window, also of the dialogs in it,
+ * large enough for a finger while it is narrow. They look as before.
+ */
+void
+nautilus_ui_set_up_touch_targets (GtkWidget     *window,
+                                  AdwBreakpoint *wide_breakpoint)
+{
+#ifdef HAVE_PRIEL
+    /* The style comes with the first widget of Priel, which may be long after
+     * the window. */
+    priel_init ();
+#endif
+
+    add_touch_class (window);
+    g_signal_connect_object (wide_breakpoint, "apply",
+                             G_CALLBACK (remove_touch_class), window, G_CONNECT_SWAPPED);
+    g_signal_connect_object (wide_breakpoint, "unapply",
+                             G_CALLBACK (add_touch_class), window, G_CONNECT_SWAPPED);
 }
 
 void

@@ -463,12 +463,10 @@ rubberband {
   padding: 3px 2px;
 }
 
-/* In a narrow window the bars are for a finger: 44 px to touch, of which the
- * buttons paint 34 px as usual */
-.nautilus-window.narrow headerbar .start > button,
-.nautilus-window.narrow headerbar .end > button,
-.nautilus-window.narrow headerbar .end > menubutton > button,
-.nautilus-window.narrow headerbar stack > button,
+/* In a narrow window the buttons are for a finger: 44 px to touch, of which
+ * they paint as much as usual. .priel-touch does it for the header bars. These
+ * are the ones it doesn't reach. */
+.priel-touch headerbar stack > button.toggle,
 .nautilus-window.narrow actionbar button {
   min-width: 34px;
   min-height: 34px;
@@ -478,22 +476,6 @@ rubberband {
   background-clip: padding-box;
   margin: -5px -3px;
   outline-offset: -7px;
-}
-/* The path needs the room between them */
-.nautilus-window.narrow headerbar .start > button,
-.nautilus-window.narrow headerbar .end > button,
-.nautilus-window.narrow headerbar stack > button {
-  margin: -5px;
-}
-.nautilus-window.narrow headerbar windowcontrols.start > button,
-.nautilus-window.narrow headerbar windowcontrols.end > button {
-  /* The rest is padding: as a least width it would make the circle in a sheet
-     as large as the button */
-  min-width: 24px;
-  min-height: 24px;
-  margin: -5px;
-  padding: 10px;
-  border: none;
 }
 .nautilus-window.narrow .navigation-sidebar > row {
   min-height: 44px;
